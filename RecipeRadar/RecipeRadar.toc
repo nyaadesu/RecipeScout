@@ -1,0 +1,12 @@
+## Interface: 16001
+## Title: Recipe Radar
+## Notes: Tells you when a vendor nearby sells recipes your professions can use and you don't own yet (/reciperadar).
+## Author: Ariel
+## Version: 0.4
+## X-License: GPL-3.0-or-later
+## SavedVariables: RecipeRadarDB
+## OptionalDeps: WhatsItFor
+## IconTexture: Interface\Icons\INV_Scroll_03
+
+Data.lua
+RecipeRadar.lua

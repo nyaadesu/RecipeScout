@@ -1,0 +1,38 @@
+# Recipe Radar
+
+Small window that appears when a vendor selling recipes for the character's professions is within range
+(default 150 yd), with arrow, distance, recipes and prices. Alliance/Horde aware. `/reciperadar` or `/radar`
+(settings), `/radar zone` (chat list for this zone), `test` (closest vendors at any distance), `toggle`, `debug`.
+
+## Rules
+- User's requirement: only recipes not owned: not learned (`C_SpellBook.IsSpellKnown`, then
+  `C_TradeSkillUI.GetRecipeInfo().learned`) and none in bags/bank/account bank (`C_Item.GetItemCount`). Mail and alts are not checked.
+- Above current skill: shown last with required skill in red (option, default on). Locked by reputation,
+  specialization, quest or renown: hidden (option, default off). Renown always counts as locked (level isn't read).
+- Same vendor alerts at most every 10 min. Closing the window dismisses those vendors until you leave range.
+- Limited-stock recipes always stay listed, marked "limited", or "sold out" for 30 min after a visit without them (user's wish).
+  Limited comes only from real Forever shops: own visits (`numAvailable >= 0`) and What's It For?'s saved `WhatsItForVendors.Forever`.
+- Opening a vendor hides unlimited recipes it does not list (`absent`) and learns vendors the data lacks.
+- Merchant's Favor (currency 3402) standing is guessed from price, as What's It For? does: 60+ Friendly, 90+ Honored.
+
+## Data
+`Data.lua` is generated: `lua5.1 tools/build.lua <AddOns folder> Data.lua` (run in this folder; needs WhatsItFor_Data_Forever and
+WhatsTraining_RecipeSources installed). Rerun after those addons update. No runtime dependency on them.
+Contains GPL-3.0 / CC BY 4.0 data (credits in its header): keep the credits and GPL-3.0 if ever published.
+Dungeon vendors have no position: shown when the zone name matches. 2 vendors have no usable location.
+`tools/test.lua` = offline test with a mocked client (run from the parent folder of RecipeRadar: `lua5.1 RecipeRadar/tools/test.lua`).
+
+## Status
+- 2026-12-22 v0.1: written, offline tests pass. NOT yet confirmed in game: arrow direction, `UnitPosition`,
+  bank counts, waypoints, sound.
+- 2026-12-22 v0.2: user saw Qia (Everlook) listed with Runecloth Bag + Enchant Chest - Major Stamina, which her shop doesn't
+  have. v0.1 only trusted a visit when `GetMerchantFilter()` was "all" (likely cause, value not confirmed). Now any visit counts: not listed = not
+  sold here (hidden for good, until seen on a later visit), sold out = 30 min, none of the vendor's recipes listed = 1 day.
+  Stored in `RecipeRadarDB.absent[npc][item]` (0 = for good). `/radar debug` prints the count and filter per shop.
+  Window, distance and prices confirmed working in game by the same screenshot.
+- 2026-12-22 v0.3: Qia's two recipes are limited (stock 1) in Classic data, so v0.2's "not listed = not sold" was wrong for
+  them: sold-out limited recipes probably vanish from the shop list. Limited ones are never hidden now (`gone` = seen missing at).
+- 2026-12-22 v0.4: Classic stock data removed (user: use Forever data). Of the user's visited shops (What's It For? records), 45 recipe
+  offers Classic calls limited are unlimited on Forever; only 2 are limited (Kalldan Felmoon 6474, 6475). Qia sells just 14481, 14526,
+  15740, 250173, unlimited (records + Wowhead's Forever page), so v0.3's reasoning was wrong. Shops recorded by What's It For? now
+  also hide recipes not sold there, until our own visit (`visited`) takes over. The baked list was right for 190 of 206 offers in visited shops.
