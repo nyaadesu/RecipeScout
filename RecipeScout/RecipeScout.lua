@@ -1,12 +1,12 @@
--- Recipe Radar
+-- Recipe Scout
 -- Shows a small window when you come near a vendor who sells recipes for your professions that you
 -- haven't learned and don't already have in your bags or bank. Vendor data: Data.lua.
 
 local ADDON, ns = ...
-local TITLE = "Recipe Radar"
+local TITLE = "Recipe Scout"
 local defaults = {
     enabled = true, sound = true, chat = true, aboveSkill = true, locked = false, range = 150, debug = false,
-    soundID = 31578,
+    soundID = 45142, -- Discovery
 }
 local RANGES = { 50, 100, 150, 250, 400 }
 -- { sound kit ID, name }: all in this client's SOUNDKIT table (1.60.1.70959)
@@ -40,7 +40,7 @@ local VENDOR_H, RECIPE_H, MORE_H = 28, 32, 18
 local SPELL, SKILL, REQ, PRICE, FACTION, STANDING, SIDE, SPEC, QUEST, RENOWN, NAME, TOKEN = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12
 local V_NAME, V_SIDE, V_SEASONAL, V_AREA, V_POS, V_ITEMS = 1, 2, 3, 4, 5, 6
 
-local function db() return RecipeRadarDB end
+local function db() return RecipeScoutDB end
 local function say(msg) print("|cff66ccff" .. TITLE .. ":|r " .. msg) end
 local function dbg(msg) if db() and db().debug then say("|cff808080" .. msg .. "|r") end end
 local function secret(v) return issecretvalue and issecretvalue(v) end
@@ -302,7 +302,14 @@ end
 ---------------------------------------------------------------------------
 -- Window
 ---------------------------------------------------------------------------
-local win = CreateFrame("Frame", "RecipeRadarFrame", UIParent, "BasicFrameTemplateWithInset")
+local category          -- our page in Esc > Options > AddOns, made at login
+
+local function OpenSettings()
+    if InCombatLockdown() then return say("can't open the settings during combat.") end
+    Settings.OpenToCategory(category:GetID())
+end
+
+local win = CreateFrame("Frame", "RecipeScoutFrame", UIParent, "BasicFrameTemplateWithInset")
 win:SetSize(WIDTH, 60)
 win:SetPoint("RIGHT", UIParent, "RIGHT", -260, 80)
 win:SetFrameStrata("MEDIUM")
@@ -341,12 +348,30 @@ local dismissed = {}     -- npc -> true until you walk away
 local preview = false
 
 local close = win.CloseButton or CreateFrame("Button", nil, win, "UIPanelCloseButton")
-if not win.CloseButton then close:SetPoint("TOPRIGHT", 0, 0) end
+-- the template's 24px button covers the frame's edge: make it fit inside the title bar
+close:SetSize(18, 18)
+close:ClearAllPoints()
+close:SetPoint("TOPRIGHT", -4, -3)
 close:SetScript("OnClick", function()
     for _, n in ipairs(shown) do dismissed[n.npc] = true end
     preview = false
     win:Hide()
 end)
+
+local gear = CreateFrame("Button", nil, win)
+gear:SetSize(16, 16)
+gear:SetPoint("RIGHT", close, "LEFT", -2, 0)
+gear:SetHitRectInsets(-2, -1, -2, -2)
+gear:SetNormalAtlas("questlog-icon-setting")
+gear:SetHighlightAtlas("questlog-icon-setting", "ADD")
+gear:GetHighlightTexture():SetAlpha(0.4)
+gear:SetScript("OnClick", OpenSettings)
+gear:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Settings", 1, 0.82, 0)
+    GameTooltip:Show()
+end)
+gear:SetScript("OnLeave", GameTooltip_Hide)
 
 local vendorRows, recipeRows = {}, {}
 
@@ -689,11 +714,10 @@ local function ReadMerchant(tries)
 end
 
 ---------------------------------------------------------------------------
--- Settings panel (Esc > Options > AddOns > Recipe Radar)
+-- Settings panel (Esc > Options > AddOns > Recipe Scout)
 ---------------------------------------------------------------------------
 local panel = CreateFrame("Frame")
 panel.name = TITLE
-local category
 local checks = {}
 
 local function RefreshPanel()
@@ -735,7 +759,7 @@ local function BuildPanel()
         checks[key] = cb
         anchor = cb
     end
-    AddCheck("enabled", "Enable Recipe Radar", "Watch for recipe vendors while you travel.")
+    AddCheck("enabled", "Enable Recipe Scout", "Watch for recipe vendors while you travel.")
     AddCheck("sound", "Play a sound", "When a new vendor comes into range.")
     AddCheck("chat", "Print a chat line", "When a new vendor comes into range.")
     AddCheck("aboveSkill", "Include recipes above my skill",
@@ -795,17 +819,22 @@ local handlers = {}
 function handlers.ADDON_LOADED(name)
     if name ~= ADDON then return end
     f:UnregisterEvent("ADDON_LOADED")
-    RecipeRadarDB = RecipeRadarDB or {}
-    for k, v in pairs(defaults) do
-        if RecipeRadarDB[k] == nil then RecipeRadarDB[k] = v end
+    RecipeScoutDB = RecipeScoutDB or {}
+    -- 0.5.2 made Discovery the default. The old default was saved like a choice, so switch it over once.
+    if not RecipeScoutDB.discoveryDefault then
+        if RecipeScoutDB.soundID == 31578 then RecipeScoutDB.soundID = nil end
+        RecipeScoutDB.discoveryDefault = true
     end
-    RecipeRadarDB.learned = RecipeRadarDB.learned or {}
-    RecipeRadarDB.absent = RecipeRadarDB.absent or {}
-    RecipeRadarDB.gone = RecipeRadarDB.gone or {}
-    RecipeRadarDB.limited = RecipeRadarDB.limited or {}
-    RecipeRadarDB.visited = RecipeRadarDB.visited or {}
-    RecipeRadarDB.stock = nil -- v0.1
-    for npc, l in pairs(RecipeRadarDB.learned) do
+    for k, v in pairs(defaults) do
+        if RecipeScoutDB[k] == nil then RecipeScoutDB[k] = v end
+    end
+    RecipeScoutDB.learned = RecipeScoutDB.learned or {}
+    RecipeScoutDB.absent = RecipeScoutDB.absent or {}
+    RecipeScoutDB.gone = RecipeScoutDB.gone or {}
+    RecipeScoutDB.limited = RecipeScoutDB.limited or {}
+    RecipeScoutDB.visited = RecipeScoutDB.visited or {}
+    RecipeScoutDB.stock = nil -- v0.1
+    for npc, l in pairs(RecipeScoutDB.learned) do
         local v = ns.vendors[npc]
         if not v then
             ns.vendors[npc] = l
@@ -869,9 +898,10 @@ local function ListZone()
     if n == 0 then say("no known vendor in this zone has a recipe you still need.") end
 end
 
-SLASH_RECIPERADAR1 = "/reciperadar"
-SLASH_RECIPERADAR2 = "/radar"
-SlashCmdList.RECIPERADAR = function(arg)
+SLASH_RECIPESCOUT1 = "/rs"
+SLASH_RECIPESCOUT2 = "/recipescout"
+SLASH_RECIPESCOUT3 = "/radar" -- from when it was called Recipe Radar
+SlashCmdList.RECIPESCOUT = function(arg)
     arg = (arg or ""):lower():match("^%s*(.-)%s*$")
     if arg == "zone" then
         ListZone()
@@ -886,7 +916,7 @@ SlashCmdList.RECIPERADAR = function(arg)
             end
             wipe(shown)
             for i = 1, math.min(2, #all) do shown[i] = all[i] end
-            say("preview of the closest vendors, however far. /radar test again to stop.")
+            say("preview of the closest vendors, however far. /rs test again to stop.")
             Render()
             win:Show()
         else
@@ -907,8 +937,8 @@ SlashCmdList.RECIPERADAR = function(arg)
         local first = AllByDistance()[1]
         if first then dbg(("closest: %s, %d yd"):format(ns.vendors[first.npc][V_NAME], first.dist)) end
     elseif arg == "" then
-        Settings.OpenToCategory(category:GetID())
+        OpenSettings()
     else
-        say("/radar (settings), /radar zone, /radar test, /radar toggle, /radar debug")
+        say("/rs (settings), /rs zone, /rs test, /rs toggle, /rs debug")
     end
 end

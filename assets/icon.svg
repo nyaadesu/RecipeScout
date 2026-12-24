@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2140"/><stop offset="1" stop-color="#120d1f"/></linearGradient>
+<radialGradient id="disc"><stop offset="0" stop-color="#1f5a4c"/><stop offset=".7" stop-color="#103a35"/><stop offset="1" stop-color="#08201f"/></radialGradient>
+<linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe9a0"/><stop offset=".45" stop-color="#d79a2b"/><stop offset="1" stop-color="#7a4a10"/></linearGradient>
+<linearGradient id="paper" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0c4"/><stop offset="1" stop-color="#dfb877"/></linearGradient>
+<linearGradient id="roll" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3cf"/><stop offset=".5" stop-color="#e3bd7c"/><stop offset="1" stop-color="#a3733a"/></linearGradient>
+</defs>
+<rect width="512" height="512" rx="72" fill="url(#bg)"/>
+<circle cx="256" cy="256" r="226" fill="url(#gold)" stroke="#3a220a" stroke-width="5"/>
+<circle cx="256" cy="256" r="200" fill="url(#disc)" stroke="#3a220a" stroke-width="6"/>
+<circle cx="256" cy="256" r="135" fill="none" stroke="#6fe3b4" stroke-opacity=".4" stroke-width="4"/>
+<path d="M256 60V452M60 256H452" stroke="#6fe3b4" stroke-opacity=".28" stroke-width="4"/>
+<path d="M256 256L401.7 124.9A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0360"/>
+<path d="M256 256L397.0 119.8A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0353"/>
+<path d="M256 256L392.2 115.0A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0346"/>
+<path d="M256 256L387.1 110.3A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0340"/>
+<path d="M256 256L382.0 105.9A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0333"/>
+<path d="M256 256L376.7 101.5A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0326"/>
+<path d="M256 256L371.2 97.4A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0319"/>
+<path d="M256 256L365.6 93.5A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0312"/>
+<path d="M256 256L359.9 89.8A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0306"/>
+<path d="M256 256L354.0 86.3A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0299"/>
+<path d="M256 256L348.0 82.9A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0292"/>
+<path d="M256 256L341.9 79.8A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0285"/>
+<path d="M256 256L335.7 76.9A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0278"/>
+<path d="M256 256L329.4 74.3A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0272"/>
+<path d="M256 256L323.0 71.8A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0265"/>
+<path d="M256 256L316.6 69.6A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0258"/>
+<path d="M256 256L310.0 67.6A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0251"/>
+<path d="M256 256L303.4 65.8A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0244"/>
+<path d="M256 256L296.8 64.3A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0238"/>
+<path d="M256 256L290.0 63.0A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0231"/>
+<path d="M256 256L283.3 61.9A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0224"/>
+<path d="M256 256L276.5 61.1A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0217"/>
+<path d="M256 256L269.7 60.5A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0210"/>
+<path d="M256 256L262.8 60.1A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0204"/>
+<path d="M256 256L256.0 60.0A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0197"/>
+<path d="M256 256L249.2 60.1A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0190"/>
+<path d="M256 256L242.3 60.5A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0183"/>
+<path d="M256 256L235.5 61.1A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0176"/>
+<path d="M256 256L228.7 61.9A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0170"/>
+<path d="M256 256L222.0 63.0A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0163"/>
+<path d="M256 256L215.2 64.3A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0156"/>
+<path d="M256 256L208.6 65.8A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0149"/>
+<path d="M256 256L202.0 67.6A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0142"/>
+<path d="M256 256L195.4 69.6A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0136"/>
+<path d="M256 256L189.0 71.8A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0129"/>
+<path d="M256 256L182.6 74.3A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0122"/>
+<path d="M256 256L176.3 76.9A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0115"/>
+<path d="M256 256L170.1 79.8A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0108"/>
+<path d="M256 256L164.0 82.9A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0102"/>
+<path d="M256 256L158.0 86.3A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0095"/>
+<path d="M256 256L152.1 89.8A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0088"/>
+<path d="M256 256L146.4 93.5A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0081"/>
+<path d="M256 256L140.8 97.4A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0074"/>
+<path d="M256 256L135.3 101.5A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0068"/>
+<path d="M256 256L130.0 105.9A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0061"/>
+<path d="M256 256L124.9 110.3A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0054"/>
+<path d="M256 256L119.8 115.0A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0047"/>
+<path d="M256 256L115.0 119.8A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0040"/>
+<path d="M256 256L110.3 124.9A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0034"/>
+<path d="M256 256L105.9 130.0A196 196 0 0 1 406.1 130.0Z" fill="#7dffc8" fill-opacity="0.0027"/>
+<path d="M256 256L406.1 130.0" stroke="#d6ffec" stroke-width="7" stroke-linecap="round"/>
+<g transform="rotate(-10 256 262)" stroke="#4a2c10" stroke-width="8" stroke-linejoin="round" stroke-linecap="round">
+<rect x="178" y="178" width="156" height="176" fill="url(#paper)"/>
+<path d="M204 228H308M204 258H308M204 288H270" stroke="#8a5a2a" stroke-width="10" fill="none"/>
+<rect x="156" y="152" width="200" height="42" rx="21" fill="url(#roll)"/>
+<rect x="156" y="338" width="200" height="42" rx="21" fill="url(#roll)"/>
+<circle cx="304" cy="308" r="23" fill="#c5342f" stroke-width="7"/>
+</g>
+<circle cx="333.9" cy="109.4" r="27" fill="#ffd23f" fill-opacity=".28"/><circle cx="333.9" cy="109.4" r="15" fill="#ffd23f" stroke="#fff" stroke-width="4"/>
+<circle cx="401.7" cy="333.5" r="27" fill="#4aa3ff" fill-opacity=".28"/><circle cx="401.7" cy="333.5" r="15" fill="#4aa3ff" stroke="#fff" stroke-width="4"/>
+<circle cx="107.7" cy="334.9" r="27" fill="#c66bff" fill-opacity=".28"/><circle cx="107.7" cy="334.9" r="15" fill="#c66bff" stroke="#fff" stroke-width="4"/>
+</svg>

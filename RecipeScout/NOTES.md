@@ -1,8 +1,8 @@
-# Recipe Radar
+# Recipe Scout
 
 Small window that appears when a vendor selling recipes for the character's professions is within range
-(default 150 yd), with arrow, distance, recipes and prices. Alliance/Horde aware. `/reciperadar` or `/radar`
-(settings), `/radar zone` (chat list for this zone), `test` (closest vendors at any distance), `toggle`, `debug`.
+(default 150 yd), with arrow, distance, recipes and prices. Alliance/Horde aware. `/rs` or `/recipescout`; the old `/radar` still works
+(settings, also the gear in the window), `/rs zone` (chat list for this zone), `test` (closest vendors at any distance), `toggle`, `debug`.
 
 ## Rules
 - User's requirement: only recipes not owned: not learned (`C_SpellBook.IsSpellKnown`, then
@@ -20,7 +20,7 @@ Small window that appears when a vendor selling recipes for the character's prof
 WhatsTraining_RecipeSources installed). Rerun after those addons update. No runtime dependency on them.
 Contains GPL-3.0 / CC BY 4.0 data (credits in its header): keep the credits and GPL-3.0 if ever published.
 Dungeon vendors have no position: shown when the zone name matches. 2 vendors have no usable location.
-`tools/test.lua` = offline test with a mocked client (run from the parent folder of RecipeRadar: `lua5.1 RecipeRadar/tools/test.lua`).
+`tools/test.lua` = offline test with a mocked client (run from the parent folder of RecipeScout: `lua5.1 RecipeScout/tools/test.lua`).
 
 ## Status
 - 2026-12-22 v0.1: written, offline tests pass. NOT yet confirmed in game: arrow direction, `UnitPosition`,
@@ -28,7 +28,7 @@ Dungeon vendors have no position: shown when the zone name matches. 2 vendors ha
 - 2026-12-22 v0.2: user saw Qia (Everlook) listed with Runecloth Bag + Enchant Chest - Major Stamina, which her shop doesn't
   have. v0.1 only trusted a visit when `GetMerchantFilter()` was "all" (likely cause, value not confirmed). Now any visit counts: not listed = not
   sold here (hidden for good, until seen on a later visit), sold out = 30 min, none of the vendor's recipes listed = 1 day.
-  Stored in `RecipeRadarDB.absent[npc][item]` (0 = for good). `/radar debug` prints the count and filter per shop.
+  Stored in `RecipeScoutDB.absent[npc][item]` (0 = for good). `/rs debug` prints the count and filter per shop.
   Window, distance and prices confirmed working in game by the same screenshot.
 - 2026-12-22 v0.3: Qia's two recipes are limited (stock 1) in Classic data, so v0.2's "not listed = not sold" was wrong for
   them: sold-out limited recipes probably vanish from the shop list. Limited ones are never hidden now (`gone` = seen missing at).
@@ -39,4 +39,8 @@ Dungeon vendors have no position: shown when the zone name matches. 2 vendors ha
 - 2026-12-24 v0.5: alert sound picker in settings (`soundID`, 16 sounds from the client's SOUNDKIT, IDs from Rolly's dump); picking plays
   it, "Play" repeats it. Labels are guesses from the SOUNDKIT names; sounds not yet heard in game.
   Window restyled: Blizzard frame (`BasicFrameTemplateWithInset`), gold vendor band, bigger icons with quality border, profession and
-  skill under each name ("Pattern: " prefix dropped), fade-in. Max 8 recipes for one vendor, 4 each when several. Look not yet seen in game.
+  skill under each name ("Pattern: " prefix dropped), fade-in. Max 8 recipes for one vendor, 4 each when several. Look confirmed in game 2026-12-24.
+- 2026-12-24 v0.5.1: close button 18px inside the title bar (the template's default was too big, user; Rolly has the same). Size not yet confirmed.
+- 2026-12-24 v0.5.2: default sound is Discovery (45142, user). A saved Epic loot (old default) is switched once (`discoveryDefault`).
+- 2026-12-24 v0.5.3: gear in the title bar opens the settings (user). In combat it only says why it can't. Not yet confirmed in game.
+- 2026-12-24 v0.6.0: renamed from Recipe Radar (name taken on CurseForge) to Recipe Scout: folder, `RecipeScoutDB`, `/rs`. Older entries here use the new names.

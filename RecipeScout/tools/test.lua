@@ -4,7 +4,7 @@ local frames={}
 local function frame() local o={shown=true,scripts={}}
   local m={SetScript=function(s,k,fn) s.scripts[k]=fn end,Show=function(s) s.shown=true end,Hide=function(s) s.shown=false end,
    IsShown=function(s) return s.shown end,SetShown=function(s,v) s.shown=v end,SetText=function(s,t) s.text=t end,GetText=function(s) return s.text end,
-   RegisterEvent=function() end,SetHeight=function(s,h) s.h=h end,SetRotation=function(s,r) s.rot=r end,
+   RegisterEvent=function() end,SetNormalAtlas=function(s,a) s.atlas=a end,GetHighlightTexture=frame,SetHeight=function(s,h) s.h=h end,SetRotation=function(s,r) s.rot=r end,
    CreateFontString=frame,CreateTexture=frame,CreateAnimationGroup=frame,CreateAnimation=frame,SetupMenu=function(s,fn) fn(s,{CreateRadio=function(_,t,sel,set,v) sel(v) radios=radios or {} radios[t]={sel=sel,set=set,v=v} end}) end,StartMoving=function() end}
   frames[#frames+1]=setmetatable(o,{__index=function(_,k) return m[k] or (k:match("^%u") and function() end or nil) end}) return o end
 CreateFrame=function(_,_,_,tpl) local f=frame() if tpl=="BasicFrameTemplateWithInset" then rawset(f,"TitleText",frame()) rawset(f,"CloseButton",frame()) end return f end CreateColor=function(...) return {...} end
@@ -27,17 +27,17 @@ C_Map={GetWorldPosFromMapPos=function(m,p) local a,b=p:GetXY() return 0,V(m*1000
  GetPlayerMapPosition=function() return V(.5,.5) end,GetAreaInfo=function(a) return "Area"..a end,CanSetUserWaypointOnMap=function() return true end,SetUserWaypoint=function(p) wp=p return true end}
 C_SuperTrack={SetSuperTrackedUserWaypoint=function() end}
 UnitPosition=function() return px,py,0,cont or 0 end GetPlayerFacing=function() return 0 end UnitOnTaxi=function() return false end
-GetRealZoneText=function() return zone or "" end PlaySound=function(id) dings=(dings or 0)+1 lastSound=id return true,dings end StopSound=function(h) stopped=h end
+GetRealZoneText=function() return zone or "" end InCombatLockdown=function() return combat end PlaySound=function(id) dings=(dings or 0)+1 lastSound=id return true,dings end StopSound=function(h) stopped=h end
 faction="Alliance" UnitFactionGroup=function() return faction end UnitName=function() return "New Guy" end UnitGUID=function() return npcguid end
 GetMerchantNumItems=function() return #shop end GetMerchantItemID=function(i) return shop[i] end GetMerchantFilter=function() return 2 end soldout={}
 C_MerchantFrame={GetItemInfo=function(i) return {numAvailable=soldout[shop[i]] and 0 or -1} end}
 Settings={RegisterCanvasLayoutCategory=function() return {GetID=function() return 1 end} end,RegisterAddOnCategory=function() end,OpenToCategory=function() opened=true end}
 C_Timer={NewTicker=function(_,fn) scan=fn end,After=function(_,fn) later=fn end}
-local ns={} for _,n in ipairs{"Data","RecipeRadar"} do assert(loadfile("RecipeRadar/"..n..".lua"))("RecipeRadar",ns) end
+local ns={} for _,n in ipairs{"Data","RecipeScout"} do assert(loadfile("RecipeScout/"..n..".lua"))("RecipeScout",ns) end
 local ev for _,f in ipairs(frames) do if f.scripts.OnEvent then ev=f.scripts.OnEvent end end
 local win for _,f in ipairs(frames) do if f.scripts.OnUpdate then win=f end end
 local function fire(e,...) ev(nil,e,...) end
-fire("ADDON_LOADED","RecipeRadar") fire("PLAYER_LOGIN")
+RecipeScoutDB={soundID=31578} fire("ADDON_LOADED","RecipeScout") fire("PLAYER_LOGIN")
 local function rows() local n={} if not win.shown then return n end for _,f in ipairs(frames) do if f.shown and f.price and f.entry then n[#n+1]=f.entry.item end end return n end
 local function ok(c,m) rp((c and "ok   " or "FAIL ")..m) if not c then os.exit(1) end end
 -- Kendor Kabonka (340), Stormwind 1453 at 74.4,36.4
@@ -45,10 +45,14 @@ pm=1453 px,py=1453*10000-364,-744
 px=px+100 scan() ok(win.shown and #rows()>0 and dings==1,"vendor 100 yd away shows, one ding, rows="..#rows())
 win.scripts.OnUpdate(win,1) local ar for _,f in ipairs(frames) do if not ar and f.arrow and f.shown then ar=f end end
 ok(math.abs(math.abs(ar.arrow.rot)-math.pi)<0.1,"arrow points south at vendor to the south ("..ar.dist.text..")")
-scan() ok(dings==1,"no repeated ding") ok(lastSound==31578,"default sound is the old one")
-do local c=radios["Coins"] c.set(c.v) ok(lastSound==120 and dings==2 and c.sel(120) and RecipeRadarDB.soundID==120,"picking a sound saves and plays it")
+scan() ok(dings==1,"no repeated ding") ok(lastSound==45142,"saved Epic loot default becomes Discovery")
+RecipeScoutDB.soundID=31578 fire("ADDON_LOADED","RecipeScout") ok(RecipeScoutDB.soundID==31578,"Epic loot picked later is kept") RecipeScoutDB.soundID=45142
+do local c=radios["Coins"] c.set(c.v) ok(lastSound==120 and dings==2 and c.sel(120) and RecipeScoutDB.soundID==120,"picking a sound saves and plays it")
 local m=radios["Map ping"] m.set(m.v) ok(lastSound==3175 and stopped==2,"next pick stops the last preview") c.set(c.v)
 px=px+9000 scan() now=now+700 px=px-9000 lastSound=nil scan() ok(lastSound==120,"alert uses the picked sound") end
+do local gear for _,f in ipairs(frames) do if f.atlas=="questlog-icon-setting" then gear=f end end
+combat=true gear.scripts.OnClick(gear) ok(not opened and log[#log]:find("combat"),"gear only says why in combat")
+combat=false gear.scripts.OnClick(gear) ok(opened,"gear opens the settings") opened=nil end
 local first=rows()[1] local before=#ns.vendors[340][6]
 local function has(i) for _,x in ipairs(rows()) do if x==i then return true end end return false end
 bags[first]=1 fire("BAG_UPDATE_DELAYED") scan() ok(not has(first),"recipe owned in bags/bank is hidden") bags[first]=nil
@@ -67,22 +71,22 @@ soldout[2698]=true fire("MERCHANT_SHOW") ok(has(2698) and mark(2698):find("sold 
 now=now+2000 fire("BAG_UPDATE_DELAYED") scan() ok(mark(2698):find("limited"),"then marked limited after 30 min") soldout={}
 shop={2698,false} fire("MERCHANT_SHOW") ok(later,"waits for items still loading") shop={2698,2697} later() scan() ok(has(2697),"then reads them")
 -- unknown vendor learned
-npcguid="Creature-0-1-2-3-999999-0000" shop={2698} fire("MERCHANT_SHOW") ok(RecipeRadarDB.learned[999999]~=nil,"unknown vendor learned")
+npcguid="Creature-0-1-2-3-999999-0000" shop={2698} fire("MERCHANT_SHOW") ok(RecipeScoutDB.learned[999999]~=nil,"unknown vendor learned")
 npcguid="Player-1-2" fire("MERCHANT_SHOW")
 -- dungeon vendor
-cont=99 zone="Area1585" skills[1]={"Blacksmithing",300,164} RecipeRadarDB.locked=true fire("SKILL_LINES_CHANGED") scan() ok(win.shown and #rows()>0,"dungeon vendor shown inside the dungeon")
+cont=99 zone="Area1585" skills[1]={"Blacksmithing",300,164} RecipeScoutDB.locked=true fire("SKILL_LINES_CHANGED") scan() ok(win.shown and #rows()>0,"dungeon vendor shown inside the dungeon")
 cont=0 zone="" skills[1]={"Tailoring",300,197} fire("SKILL_LINES_CHANGED")
-for _,l in ipairs{185,171,164,333,202,129,165,197,186,356} do skills[1]={"x",300,l} fire("SKILL_LINES_CHANGED") SlashCmdList.RECIPERADAR("test") SlashCmdList.RECIPERADAR("test") SlashCmdList.RECIPERADAR("zone") end
-for _,c in ipairs{"","debug","toggle","toggle","huh"} do SlashCmdList.RECIPERADAR(c) end ok(opened,"slash commands run")
+for _,l in ipairs{185,171,164,333,202,129,165,197,186,356} do skills[1]={"x",300,l} fire("SKILL_LINES_CHANGED") SlashCmdList.RECIPESCOUT("test") SlashCmdList.RECIPESCOUT("test") SlashCmdList.RECIPESCOUT("zone") end
+for _,c in ipairs{"","debug","toggle","toggle","huh"} do SlashCmdList.RECIPESCOUT(c) end ok(opened,"slash commands run")
 local bad=0 for n,v in pairs(ns.vendors) do for _,i in ipairs(v[6]) do if not ns.recipes[i] or #ns.recipes[i]~=12 then bad=bad+1 end end if #v[5]%3~=0 then bad=bad+1 end end ok(bad==0,"data is consistent")
 
 -- the reported case: Qia in Everlook. arg[1] = SavedVariables folder with the real What's It For? records (optional)
-do pm=1452 px,py=1452*10000-372,-612 cont=0 RecipeRadarDB.locked=false npcguid="Creature-0-1-2-3-11189-0000" shop={14526,14481} soldout={}
+do pm=1452 px,py=1452*10000-372,-612 cont=0 RecipeScoutDB.locked=false npcguid="Creature-0-1-2-3-11189-0000" shop={14526,14481} soldout={}
 for _,l in ipairs{197,333} do skills[1]={"x",300,l} fire("SKILL_LINES_CHANGED") scan()
   local want=l==197 and 14468 or 16221 ok(has(want),"Qia lists "..want.." before any visit")
-  fire("MERCHANT_SHOW") ok(not has(want),"gone once her shop lacks it") RecipeRadarDB.absent,RecipeRadarDB.visited={},{} end
+  fire("MERCHANT_SHOW") ok(not has(want),"gone once her shop lacks it") RecipeScoutDB.absent,RecipeScoutDB.visited={},{} end
 if arg[1] then dofile(arg[1].."/WhatsItFor.lua") fire("PLAYER_LOGIN")
   skills[1]={"x",300,197} fire("SKILL_LINES_CHANGED") scan()
   ok(not has(14468) and has(14481) and has(14526),"real records: Qia lists only what she sells") ok(not mark(14481):find("limited"),"and not as limited")
-  RecipeRadarDB.limited[11189]={[14481]=true} fire("BAG_UPDATE_DELAYED") scan() ok(mark(14481):find("limited"),"limited mark still works") end
+  RecipeScoutDB.limited[11189]={[14481]=true} fire("BAG_UPDATE_DELAYED") scan() ok(mark(14481):find("limited"),"limited mark still works") end
 end
