@@ -1,4 +1,4 @@
-# CurseForge packager: https://support.curseforge.com/en/support/solutions/articles/9000197952
+# Used by the packager in .github/workflows/release.yml
 package-as: RecipeScout
 
 # The addon is a subfolder of the repo: make it the top folder of the zip

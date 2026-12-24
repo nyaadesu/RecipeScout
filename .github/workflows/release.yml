@@ -1,0 +1,55 @@
+# Push a version tag (0.6.0, or 0.6.0-beta1) to test, package and upload to CurseForge.
+# "Run workflow" on the Actions page does the same without uploading.
+# Needs the variable CF_PROJECT_ID and the secret CF_API_TOKEN in the repo settings.
+name: Release
+
+on:
+  push:
+    tags: ["[0-9]*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the changelog needs the history
+
+      - name: Test
+        run: |
+          sudo apt-get update -q && sudo apt-get install -qy lua5.1
+          lua5.1 RecipeScout/tools/test.lua
+
+      - name: Check version, project ID and token
+        if: github.ref_type == 'tag'
+        env:
+          TAG: ${{ github.ref_name }}
+          PROJECT: ${{ vars.CF_PROJECT_ID }}
+          TOKEN: ${{ secrets.CF_API_TOKEN }}
+        run: |
+          version=$(sed -n 's/^## Version: *//p' RecipeScout/RecipeScout.toc | tr -d '\r')
+          [ "${TAG%%-*}" = "$version" ] || { echo "::error::Tag $TAG doesn't match version $version in RecipeScout.toc"; exit 1; }
+          [ -n "$PROJECT" ] && [ -n "$TOKEN" ] || { echo "::error::CF_PROJECT_ID or CF_API_TOKEN is missing in the repo settings"; exit 1; }
+
+      - name: Package and upload
+        if: github.ref_type == 'tag'
+        uses: BigWigsMods/packager@v2
+        with:
+          args: -p ${{ vars.CF_PROJECT_ID }}
+          pandoc: false
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+
+      - name: Package only
+        if: github.ref_type != 'tag'
+        uses: BigWigsMods/packager@v2
+        with:
+          args: -d
+          pandoc: false
+
+      - name: List the zip
+        run: unzip -l .release/*.zip

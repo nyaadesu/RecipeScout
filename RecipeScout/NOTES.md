@@ -22,6 +22,10 @@ Contains GPL-3.0 / CC BY 4.0 data (credits in its header): keep the credits and 
 Dungeon vendors have no position: shown when the zone name matches. 2 vendors have no usable location.
 `tools/test.lua` = offline test with a mocked client (run from the parent folder of RecipeScout: `lua5.1 RecipeScout/tools/test.lua`).
 
+## Releasing
+Set the version in `RecipeScout.toc`, commit, then push a tag with that version (`0.6.0`; `0.6.0-beta1` marks a beta).
+`.github/workflows/release.yml` tests, packages and uploads it to CurseForge. Running it by hand on GitHub only builds the zip.
+
 ## Status
 - 2026-12-22 v0.1: written, offline tests pass. NOT yet confirmed in game: arrow direction, `UnitPosition`,
   bank counts, waypoints, sound.
