@@ -6,13 +6,35 @@ local ADDON, ns = ...
 local TITLE = "Recipe Radar"
 local defaults = {
     enabled = true, sound = true, chat = true, aboveSkill = true, locked = false, range = 150, debug = false,
+    soundID = 31578,
 }
 local RANGES = { 50, 100, 150, 250, 400 }
+-- { sound kit ID, name }: all in this client's SOUNDKIT table (1.60.1.70959)
+local SOUNDS = {
+    { 31578, "Epic loot" },               -- UI_EPICLOOT_TOAST
+    { 63971, "Legendary loot" },          -- UI_LEGENDARY_LOOT_TOAST
+    { 51402, "Item won" },                -- UI_RAID_LOOT_TOAST_LESSER_ITEM_WON
+    { 73919, "New recipe learned" },      -- UI_PROFESSIONS_NEW_RECIPE_LEARNED_TOAST
+    { 208810, "Critical craft" },         -- UI_PROFESSION_CRAFTING_RESULT_CRIT
+    { 120, "Coins" },                     -- LOOT_WINDOW_COIN_SOUND
+    { 5274, "Auction house" },            -- AUCTION_WINDOW_OPEN
+    { 878, "Quest complete" },            -- IG_QUEST_LIST_COMPLETE
+    { 73277, "World quest complete" },    -- UI_WORLDQUEST_COMPLETE
+    { 45142, "Discovery" },               -- UI_BONUS_EVENT_SYSTEM_VIGNETTES
+    { 3175, "Map ping" },                 -- MAP_PING
+    { 3081, "Whisper" },                  -- TELL_MESSAGE
+    { 18019, "Battle.net message" },      -- UI_BNET_TOAST
+    { 8960, "Ready check" },              -- READY_CHECK
+    { 8959, "Raid warning" },             -- RAID_WARNING
+    { 12867, "Alarm clock" },             -- ALARM_CLOCK_WARNING_2
+}
 local ALERT_COOLDOWN = 600      -- seconds before the same vendor alerts again
 local SOLD_OUT_TIME = 1800      -- limited stock: say "sold out" for this long after seeing it gone
 local NO_RECIPES_TIME = 86400   -- vendor listed none of its recipes: could be a filter, so ask again after a day
-local MAX_VENDORS, MAX_RECIPES = 3, 8
-local WIDTH, ROW = 310, 18
+local MAX_VENDORS = 3
+local MAX_RECIPES, MAX_RECIPES_SHARED = 8, 4   -- per vendor: alone in the window / next to other vendors
+local WIDTH, PAD = 320, 9
+local VENDOR_H, RECIPE_H, MORE_H = 28, 32, 18
 
 -- Data.lua fields
 local SPELL, SKILL, REQ, PRICE, FACTION, STANDING, SIDE, SPEC, QUEST, RENOWN, NAME, TOKEN = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12
@@ -27,6 +49,7 @@ local function secret(v) return issecretvalue and issecretvalue(v) end
 -- What this character can use
 ---------------------------------------------------------------------------
 local skills = {}        -- skillLine -> rank
+local skillNames = {}    -- skillLine -> name in the game's language
 local side               -- "A" / "H"
 local known = {}         -- spell -> true (only "yes" is remembered)
 local wanted = {}        -- npc -> list, emptied whenever something changes
@@ -39,8 +62,11 @@ local function ReadSkills()
     local t = { GetProfessions() }
     for i = 1, select("#", GetProfessions()) do
         if t[i] then
-            local _, _, rank, _, _, _, line = GetProfessionInfo(t[i])
-            if line then skills[line] = rank or 0 end
+            local name, _, rank, _, _, _, line = GetProfessionInfo(t[i])
+            if line then
+                skills[line] = rank or 0
+                skillNames[line] = name
+            end
         end
     end
     Changed()
@@ -220,14 +246,21 @@ end
 ---------------------------------------------------------------------------
 -- Text
 ---------------------------------------------------------------------------
-local function ItemText(e)
+-- name, quality colour (r, g, b, hex)
+local function ItemName(e)
     local name, _, quality = C_Item.GetItemInfo(e.item)
     if not name then
         C_Item.RequestLoadItemDataByID(e.item)
         name = C_Item.GetItemNameByID(e.item) or (e.r[NAME] ~= "" and e.r[NAME]) or ("item " .. e.item)
     end
-    local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality or 1]
-    return (color and color.hex or "|cffffffff") .. name .. "|r"
+    local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality or 1]
+    if c then return name, c.r or 1, c.g or 1, c.b or 1, c.hex or "|cffffffff" end
+    return name, 1, 1, 1, "|cffffffff"
+end
+
+local function ItemText(e)
+    local name, _, _, _, hex = ItemName(e)
+    return hex .. name .. "|r"
 end
 
 local function PriceText(r)
@@ -269,7 +302,7 @@ end
 ---------------------------------------------------------------------------
 -- Window
 ---------------------------------------------------------------------------
-local win = CreateFrame("Frame", "RecipeRadarFrame", UIParent, "BackdropTemplate")
+local win = CreateFrame("Frame", "RecipeRadarFrame", UIParent, "BasicFrameTemplateWithInset")
 win:SetSize(WIDTH, 60)
 win:SetPoint("RIGHT", UIParent, "RIGHT", -260, 80)
 win:SetFrameStrata("MEDIUM")
@@ -277,12 +310,6 @@ win:SetClampedToScreen(true)
 win:SetMovable(true)
 win:EnableMouse(true)
 win:RegisterForDrag("LeftButton")
-win:SetBackdrop({
-    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-    tile = true, tileSize = 16, edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 },
-})
-win:SetBackdropColor(0.05, 0.05, 0.08, 0.9)
-win:SetBackdropBorderColor(0.6, 0.5, 0.3)
 win:Hide()
 win:SetScript("OnDragStart", win.StartMoving)
 win:SetScript("OnDragStop", function(self)
@@ -296,17 +323,25 @@ win:SetScript("OnDragStop", function(self)
     end
 end)
 
-local head = win:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-head:SetPoint("TOPLEFT", 10, -9)
+local head = win.TitleText or win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+if not win.TitleText then head:SetPoint("TOP", 0, -5) end
 head:SetText(TITLE)
+
+-- Fades in when a vendor comes into range
+local fade = win:CreateAnimationGroup()
+local alpha = fade:CreateAnimation("Alpha")
+alpha:SetFromAlpha(0)
+alpha:SetToAlpha(1)
+alpha:SetDuration(0.3)
+alpha:SetSmoothing("OUT")
+win:SetScript("OnShow", function() fade:Play() end)
 
 local shown = {}         -- what the window lists: { {npc, dist, spot}, ... }
 local dismissed = {}     -- npc -> true until you walk away
 local preview = false
 
-local close = CreateFrame("Button", nil, win, "UIPanelCloseButton")
-close:SetPoint("TOPRIGHT", 0, 0)
-close:SetScale(0.8)
+local close = win.CloseButton or CreateFrame("Button", nil, win, "UIPanelCloseButton")
+if not win.CloseButton then close:SetPoint("TOPRIGHT", 0, 0) end
 close:SetScript("OnClick", function()
     for _, n in ipairs(shown) do dismissed[n.npc] = true end
     preview = false
@@ -315,20 +350,35 @@ end)
 
 local vendorRows, recipeRows = {}, {}
 
+local WHITE = "Interface\\Buttons\\WHITE8X8"
+
+-- A soft band of colour fading out to the right
+local function Band(row, layer, cr, cg, cb, a)
+    local t = row:CreateTexture(nil, layer)
+    t:SetTexture(WHITE)
+    t:SetGradient("HORIZONTAL", CreateColor(cr, cg, cb, a), CreateColor(cr, cg, cb, 0))
+    return t
+end
+
 local function VendorRow(i)
     local row = vendorRows[i]
     if row then return row end
     row = CreateFrame("Button", nil, win)
-    row:SetSize(WIDTH - 16, ROW + 2)
-    row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    row:SetSize(WIDTH - 2 * PAD - 2, VENDOR_H)
+    Band(row, "BACKGROUND", 0.85, 0.6, 0.15, 0.28):SetAllPoints()
+    local line = Band(row, "BORDER", 1, 0.82, 0.3, 0.7)
+    line:SetPoint("BOTTOMLEFT")
+    line:SetPoint("BOTTOMRIGHT")
+    line:SetHeight(1)
+    Band(row, "HIGHLIGHT", 1, 0.82, 0.3, 0.2):SetAllPoints()
     row.arrow = row:CreateTexture(nil, "ARTWORK")
-    row.arrow:SetSize(22, 22)
-    row.arrow:SetPoint("LEFT", -2, 0)
+    row.arrow:SetSize(30, 30)
+    row.arrow:SetPoint("CENTER", row, "LEFT", 14, 0)
     row.arrow:SetTexture("Interface\\Minimap\\MinimapArrow")
-    row.dist = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    row.dist:SetPoint("RIGHT", -4, 0)
+    row.dist = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    row.dist:SetPoint("RIGHT", -6, 0)
     row.name = row:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    row.name:SetPoint("LEFT", 22, 0)
+    row.name:SetPoint("LEFT", 29, 0)
     row.name:SetPoint("RIGHT", row.dist, "LEFT", -6, 0)
     row.name:SetJustifyH("LEFT")
     row.name:SetWordWrap(false)
@@ -349,19 +399,29 @@ end
 local function RecipeRow(i)
     local row = recipeRows[i]
     if row then return row end
-    row = CreateFrame("Frame", nil, win)
-    row:SetSize(WIDTH - 16, ROW)
-    row:EnableMouse(true)
+    row = CreateFrame("Button", nil, win)
+    row:SetSize(WIDTH - 2 * PAD - 2, RECIPE_H)
+    Band(row, "HIGHLIGHT", 1, 1, 1, 0.12):SetAllPoints()
     row.icon = row:CreateTexture(nil, "ARTWORK")
-    row.icon:SetSize(15, 15)
+    row.icon:SetSize(24, 24)
     row.icon:SetPoint("LEFT", 4, 0)
-    row.price = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    row.price:SetPoint("RIGHT", -4, 0)
-    row.name = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    row.name:SetPoint("LEFT", row.icon, "RIGHT", 5, 0)
+    row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    row.border = row:CreateTexture(nil, "OVERLAY")
+    row.border:SetTexture("Interface\\Common\\WhiteIconFrame")
+    row.border:SetPoint("TOPLEFT", row.icon, -1, 1)
+    row.border:SetPoint("BOTTOMRIGHT", row.icon, 1, -1)
+    row.price = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    row.price:SetPoint("RIGHT", -6, 0)
+    row.name = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 7, 1)
     row.name:SetPoint("RIGHT", row.price, "LEFT", -6, 0)
     row.name:SetJustifyH("LEFT")
     row.name:SetWordWrap(false)
+    row.sub = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    row.sub:SetPoint("BOTTOMLEFT", row.icon, "BOTTOMRIGHT", 7, 0)
+    row.sub:SetPoint("RIGHT", row.price, "LEFT", -6, 0)
+    row.sub:SetJustifyH("LEFT")
+    row.sub:SetWordWrap(false)
     row:SetScript("OnEnter", function(self)
         local e = self.entry
         if not e then return end
@@ -384,9 +444,33 @@ local function RecipeRow(i)
     return row
 end
 
+local moreRows = {}
+local function MoreRow(i)
+    local row = moreRows[i]
+    if not row then
+        row = win:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+        moreRows[i] = row
+    end
+    return row
+end
+
+-- "Tailoring 260  ·  limited": what the recipe is for, and anything that stands in the way
+local function SubText(e)
+    local parts = {}
+    local skill = skillNames[e.r[SKILL]] or ""
+    if e.r[REQ] > 0 then skill = skill .. " " .. e.r[REQ] end
+    parts[1] = e.low and ("|cffff5050" .. skill .. "|r") or skill
+    if e.locked then parts[#parts + 1] = "|cffff5050locked|r" end
+    local stock = StockText(e):match("^(.-)%s*$")
+    if stock ~= "" then parts[#parts + 1] = stock end
+    return table.concat(parts, "  |cff606060-|r  ")
+end
+
 local function Render()
-    local y, vi, ri = -28, 0, 0
-    for n = 1, math.min(#shown, MAX_VENDORS) do
+    local y, vi, ri, mi = -30, 0, 0, 0
+    local vendors = math.min(#shown, MAX_VENDORS)
+    local max = vendors > 1 and MAX_RECIPES_SHARED or MAX_RECIPES
+    for n = 1, vendors do
         local near = shown[n]
         vi = vi + 1
         local row = VendorRow(vi)
@@ -395,42 +479,45 @@ local function Render()
         row.dist:SetText(near.dist and ("%d yd"):format(near.dist) or "in here")
         row.arrow:SetShown(near.spot ~= nil)
         row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", 8, y)
+        row:SetPoint("TOPLEFT", PAD, y)
         row:Show()
-        y = y - ROW - 2
+        y = y - VENDOR_H - 3
         local list = Wanted(near.npc)
-        local count = #list > MAX_RECIPES and MAX_RECIPES - 1 or #list
+        local count = math.min(#list, max)
         for i = 1, count do
             local e = list[i]
             ri = ri + 1
             local r = RecipeRow(ri)
             r.entry = e
+            local off = (e.low or e.locked) and true or false
+            local name, cr, cg, cb = ItemName(e)
             r.icon:SetTexture(C_Item.GetItemIconByID(e.item))
-            r.icon:SetDesaturated((e.low or e.locked) and true or false)
-            r.name:SetText(ItemText(e) .. (e.low and (" |cffff5050(" .. e.r[REQ] .. ")|r") or "")
-                .. (e.locked and " |cffff5050(locked)|r" or ""))
-            r.price:SetText(StockText(e) .. PriceText(e.r))
+            r.icon:SetDesaturated(off)
+            r.border:SetVertexColor(cr, cg, cb, off and 0.4 or 0.9)
+            -- the line below names the profession, so "Pattern: " only takes up room (the tooltip has it all)
+            r.name:SetText(name:match("^[^:]+: (.+)$") or name)
+            r.name:SetTextColor(cr, cg, cb, off and 0.6 or 1)
+            r.sub:SetText(SubText(e))
+            r.price:SetText(PriceText(e.r))
             r:ClearAllPoints()
-            r:SetPoint("TOPLEFT", 8, y)
+            r:SetPoint("TOPLEFT", PAD, y)
             r:Show()
-            y = y - ROW
+            y = y - RECIPE_H
         end
         if #list > count then
-            ri = ri + 1
-            local r = RecipeRow(ri)
-            r.entry = nil
-            r.icon:SetTexture(nil)
-            r.name:SetText("|cff808080and " .. (#list - count) .. " more|r")
-            r.price:SetText("")
-            r:ClearAllPoints()
-            r:SetPoint("TOPLEFT", 8, y)
-            r:Show()
-            y = y - ROW
+            mi = mi + 1
+            local m = MoreRow(mi)
+            m:SetText("and " .. (#list - count) .. " more")
+            m:ClearAllPoints()
+            m:SetPoint("TOPLEFT", PAD + 35, y - 2)
+            m:Show()
+            y = y - MORE_H
         end
-        y = y - 4
+        y = y - 5
     end
     for i = vi + 1, #vendorRows do vendorRows[i]:Hide() end
     for i = ri + 1, #recipeRows do recipeRows[i]:Hide() end
+    for i = mi + 1, #moreRows do moreRows[i]:Hide() end
     win:SetHeight(-y + 6)
 end
 
@@ -502,7 +589,7 @@ local function Scan()
                 inRange[npc], dismissed[npc] = nil, nil
             end
         end
-        if ding and db().sound then PlaySound(SOUNDKIT and SOUNDKIT.UI_EPICLOOT_TOAST or 31578, "Master") end
+        if ding and db().sound then PlaySound(db().soundID, "Master") end
         table.sort(shown, function(a, b) return (a.dist or 0) < (b.dist or 0) end)
     end
     if #shown > 0 then
@@ -670,6 +757,33 @@ local function BuildPanel()
             end, yards)
         end
     end)
+
+    -- Alert sound: picking one plays it; the button plays it again
+    local playing
+    local function PlayPicked()
+        if playing then StopSound(playing) end
+        local _, handle = PlaySound(db().soundID, "Master")
+        playing = handle
+    end
+    local soundLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    soundLabel:SetText("Alert sound")
+    local soundDrop = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
+    soundDrop:SetPoint("TOPLEFT", drop, "BOTTOMLEFT", 0, -10)
+    soundDrop:SetWidth(180)
+    soundLabel:SetPoint("RIGHT", soundDrop, "LEFT", -12, 0)
+    soundDrop:SetupMenu(function(_, root)
+        for _, sound in ipairs(SOUNDS) do
+            root:CreateRadio(sound[2], function(id) return db().soundID == id end, function(id)
+                db().soundID = id
+                PlayPicked()
+            end, sound[1])
+        end
+    end)
+    local play = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    play:SetSize(60, 22)
+    play:SetPoint("LEFT", soundDrop, "RIGHT", 8, 0)
+    play:SetText("Play")
+    play:SetScript("OnClick", PlayPicked)
 end
 
 ---------------------------------------------------------------------------

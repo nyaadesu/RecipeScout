@@ -2,7 +2,7 @@
 ## Title: Recipe Radar
 ## Notes: Tells you when a vendor nearby sells recipes your professions can use and you don't own yet (/reciperadar).
 ## Author: Ariel
-## Version: 0.4
+## Version: 0.5
 ## X-License: GPL-3.0-or-later
 ## SavedVariables: RecipeRadarDB
 ## OptionalDeps: WhatsItFor

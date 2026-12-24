@@ -5,9 +5,9 @@ local function frame() local o={shown=true,scripts={}}
   local m={SetScript=function(s,k,fn) s.scripts[k]=fn end,Show=function(s) s.shown=true end,Hide=function(s) s.shown=false end,
    IsShown=function(s) return s.shown end,SetShown=function(s,v) s.shown=v end,SetText=function(s,t) s.text=t end,GetText=function(s) return s.text end,
    RegisterEvent=function() end,SetHeight=function(s,h) s.h=h end,SetRotation=function(s,r) s.rot=r end,
-   CreateFontString=frame,CreateTexture=frame,SetupMenu=function(s,fn) fn(s,{CreateRadio=function(_,t,sel,_,v) sel(v) end}) end,StartMoving=function() end}
+   CreateFontString=frame,CreateTexture=frame,CreateAnimationGroup=frame,CreateAnimation=frame,SetupMenu=function(s,fn) fn(s,{CreateRadio=function(_,t,sel,set,v) sel(v) radios=radios or {} radios[t]={sel=sel,set=set,v=v} end}) end,StartMoving=function() end}
   frames[#frames+1]=setmetatable(o,{__index=function(_,k) return m[k] or (k:match("^%u") and function() end or nil) end}) return o end
-CreateFrame=function() return frame() end
+CreateFrame=function(_,_,_,tpl) local f=frame() if tpl=="BasicFrameTemplateWithInset" then rawset(f,"TitleText",frame()) rawset(f,"CloseButton",frame()) end return f end CreateColor=function(...) return {...} end
 UIParent=frame() GameTooltip=frame() GameTooltip_Hide=function() end SlashCmdList={} ITEM_QUALITY_COLORS={[1]={hex="|cffffffff"}}
 wipe=function(t) for k in pairs(t) do t[k]=nil end return t end
 local log={} local rp=print print=function(...) log[#log+1]=table.concat({...}," ") end
@@ -27,7 +27,7 @@ C_Map={GetWorldPosFromMapPos=function(m,p) local a,b=p:GetXY() return 0,V(m*1000
  GetPlayerMapPosition=function() return V(.5,.5) end,GetAreaInfo=function(a) return "Area"..a end,CanSetUserWaypointOnMap=function() return true end,SetUserWaypoint=function(p) wp=p return true end}
 C_SuperTrack={SetSuperTrackedUserWaypoint=function() end}
 UnitPosition=function() return px,py,0,cont or 0 end GetPlayerFacing=function() return 0 end UnitOnTaxi=function() return false end
-GetRealZoneText=function() return zone or "" end PlaySound=function() dings=(dings or 0)+1 end
+GetRealZoneText=function() return zone or "" end PlaySound=function(id) dings=(dings or 0)+1 lastSound=id return true,dings end StopSound=function(h) stopped=h end
 faction="Alliance" UnitFactionGroup=function() return faction end UnitName=function() return "New Guy" end UnitGUID=function() return npcguid end
 GetMerchantNumItems=function() return #shop end GetMerchantItemID=function(i) return shop[i] end GetMerchantFilter=function() return 2 end soldout={}
 C_MerchantFrame={GetItemInfo=function(i) return {numAvailable=soldout[shop[i]] and 0 or -1} end}
@@ -45,7 +45,10 @@ pm=1453 px,py=1453*10000-364,-744
 px=px+100 scan() ok(win.shown and #rows()>0 and dings==1,"vendor 100 yd away shows, one ding, rows="..#rows())
 win.scripts.OnUpdate(win,1) local ar for _,f in ipairs(frames) do if not ar and f.arrow and f.shown then ar=f end end
 ok(math.abs(math.abs(ar.arrow.rot)-math.pi)<0.1,"arrow points south at vendor to the south ("..ar.dist.text..")")
-scan() ok(dings==1,"no repeated ding")
+scan() ok(dings==1,"no repeated ding") ok(lastSound==31578,"default sound is the old one")
+do local c=radios["Coins"] c.set(c.v) ok(lastSound==120 and dings==2 and c.sel(120) and RecipeRadarDB.soundID==120,"picking a sound saves and plays it")
+local m=radios["Map ping"] m.set(m.v) ok(lastSound==3175 and stopped==2,"next pick stops the last preview") c.set(c.v)
+px=px+9000 scan() now=now+700 px=px-9000 lastSound=nil scan() ok(lastSound==120,"alert uses the picked sound") end
 local first=rows()[1] local before=#ns.vendors[340][6]
 local function has(i) for _,x in ipairs(rows()) do if x==i then return true end end return false end
 bags[first]=1 fire("BAG_UPDATE_DELAYED") scan() ok(not has(first),"recipe owned in bags/bank is hidden") bags[first]=nil
@@ -58,7 +61,7 @@ skills[1]={"Cooking",60,185} fire("SKILL_LINES_CHANGED")
 -- sold out
 scan() local n0=#rows() npcguid="Creature-0-1-2-3-340-0000" shop={2698} fire("MERCHANT_SHOW") scan() ok(#rows()<n0 and has(2698),"recipes missing from the open shop are hidden")
 now=now+2000 fire("BAG_UPDATE_DELAYED") scan() ok(#rows()<n0 and has(2698),"not-sold recipes stay hidden")
-local function mark(i) for _,f in ipairs(frames) do if win.shown and f.shown and f.price and f.entry and f.entry.item==i then return f.price.text end end return "" end
+local function mark(i) for _,f in ipairs(frames) do if win.shown and f.shown and f.price and f.entry and f.entry.item==i then return f.sub.text end end return "" end
 ok(not mark(2698):find("limited"),"unlimited recipe has no mark")
 soldout[2698]=true fire("MERCHANT_SHOW") ok(has(2698) and mark(2698):find("sold out"),"sold-out recipe stays, marked sold out")
 now=now+2000 fire("BAG_UPDATE_DELAYED") scan() ok(mark(2698):find("limited"),"then marked limited after 30 min") soldout={}

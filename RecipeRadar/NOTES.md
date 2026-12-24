@@ -36,3 +36,7 @@ Dungeon vendors have no position: shown when the zone name matches. 2 vendors ha
   offers Classic calls limited are unlimited on Forever; only 2 are limited (Kalldan Felmoon 6474, 6475). Qia sells just 14481, 14526,
   15740, 250173, unlimited (records + Wowhead's Forever page), so v0.3's reasoning was wrong. Shops recorded by What's It For? now
   also hide recipes not sold there, until our own visit (`visited`) takes over. The baked list was right for 190 of 206 offers in visited shops.
+- 2026-12-24 v0.5: alert sound picker in settings (`soundID`, 16 sounds from the client's SOUNDKIT, IDs from Rolly's dump); picking plays
+  it, "Play" repeats it. Labels are guesses from the SOUNDKIT names; sounds not yet heard in game.
+  Window restyled: Blizzard frame (`BasicFrameTemplateWithInset`), gold vendor band, bigger icons with quality border, profession and
+  skill under each name ("Pattern: " prefix dropped), fade-in. Max 8 recipes for one vendor, 4 each when several. Look not yet seen in game.
