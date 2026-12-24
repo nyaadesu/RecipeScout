@@ -1,0 +1,13 @@
+# CurseForge packager: https://support.curseforge.com/en/support/solutions/articles/9000197952
+package-as: RecipeScout
+
+# The addon is a subfolder of the repo: make it the top folder of the zip
+move-folders:
+    RecipeScout/RecipeScout: RecipeScout
+
+ignore:
+    - assets
+    - LICENSE
+    - README.md
+    - RecipeScout/NOTES.md
+    - RecipeScout/tools
