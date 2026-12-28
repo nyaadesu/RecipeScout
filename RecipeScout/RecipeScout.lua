@@ -511,16 +511,6 @@ local shown = {}         -- what the window lists: { {npc, dist, spot}, ... }
 local dismissed = {}     -- npc -> true until you walk away
 local preview = false
 
--- Blizzard's grey art comes out dark when tinted gold: a second copy on top, added to the first, makes it bright
-local function Gild(base, copy)
-    for _, t in ipairs({ base, copy }) do
-        t:SetDesaturated(true)
-        t:SetVertexColor(GOLD.r, GOLD.g, GOLD.b)
-    end
-    copy:SetAllPoints(base)
-    copy:SetBlendMode("ADD")
-end
-
 -- Flat gold buttons: dim, and bright under the mouse
 local BUTTON_ALPHA = 0.7
 local close = CreateFrame("Button", nil, win)
@@ -548,9 +538,8 @@ gear:SetSize(16, 16)
 gear:SetPoint("RIGHT", close, "LEFT", -5, 0)
 gear:SetHitRectInsets(-2, -1, -2, -2)
 gear:SetNormalAtlas("questlog-icon-setting")
-local gearGlow = gear:CreateTexture(nil, "OVERLAY")
-gearGlow:SetAtlas("questlog-icon-setting")
-Gild(gear:GetNormalTexture(), gearGlow)
+gear:GetNormalTexture():SetDesaturated(true)
+gear:GetNormalTexture():SetVertexColor(GOLD.r, GOLD.g, GOLD.b)
 gear:SetAlpha(BUTTON_ALPHA)
 gear:SetScript("OnClick", OpenSettings)
 gear:SetScript("OnEnter", function(self)
@@ -660,9 +649,8 @@ local function VendorRow(i)
     row.arrow:SetSize(26, 26)
     row.arrow:SetPoint("CENTER", row, "LEFT", 8, 0)
     row.arrow:SetTexture("Interface\\Minimap\\MinimapArrow")
-    row.arrowGlow = row:CreateTexture(nil, "OVERLAY")
-    row.arrowGlow:SetTexture("Interface\\Minimap\\MinimapArrow")
-    Gild(row.arrow, row.arrowGlow)
+    row.arrow:SetDesaturated(true)
+    row.arrow:SetVertexColor(GOLD.r, GOLD.g, GOLD.b)
     row.dist = Text(row, LINE_FONT, WHITE)
     row.dist:SetPoint("RIGHT")
     row.name = Text(row, VENDOR_FONT, GOLD)
@@ -809,7 +797,6 @@ function Render()
         row.name:SetText(ns.vendors[near.npc][V_NAME])
         row.dist:SetText(near.dist and ("%d yd"):format(near.dist) or "in here")
         row.arrow:SetShown(near.spot ~= nil)
-        row.arrowGlow:SetShown(near.spot ~= nil)
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", PAD, y)
         row:Show()
@@ -889,9 +876,7 @@ win:SetScript("OnUpdate", function(_, dt)
             local north, west = s[2] - x, s[3] - y
             row.dist:SetText(("%d yd"):format(math.sqrt(north * north + west * west)))
             if facing and not secret(facing) then
-                local angle = math.atan2(west, north) - facing
-                row.arrow:SetRotation(angle)
-                row.arrowGlow:SetRotation(angle)
+                row.arrow:SetRotation(math.atan2(west, north) - facing)
             end
         end
     end
