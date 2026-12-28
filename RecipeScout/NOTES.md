@@ -80,4 +80,4 @@ Set the version in `RecipeScout.toc`, commit, then push a tag with that version 
   (`NORMAL_FONT_COLOR`), larger text (18, 16, 14, 12, still the tracker's fonts) and more room between rows. The tracker's header bar and box are gone.
   A new texture file needs a full game restart, not just /reload. Not yet confirmed in game.
 - 2026-12-28 v0.9.3: 0.9.2 seen in game, look approved (user), with the gear dimmer than the X. Skill text raised 1px onto the recipe
-  name's baseline; that touch is not yet confirmed in game.
+  name's baseline; arrow 5px closer to the vendor's name (user). These touches are not yet confirmed in game.
