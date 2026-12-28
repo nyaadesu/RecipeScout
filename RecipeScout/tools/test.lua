@@ -30,11 +30,13 @@ C_Map={GetWorldPosFromMapPos=function(m,p) local a,b=p:GetXY() return 0,V(m*1000
 C_SuperTrack={SetSuperTrackedUserWaypoint=function() end}
 UnitPosition=function() return px,py,0,cont or 0 end GetPlayerFacing=function() return 0 end UnitOnTaxi=function() return false end
 GetRealZoneText=function() return zone or "" end InCombatLockdown=function() return combat end PlaySound=function(id) dings=(dings or 0)+1 lastSound=id return true,dings end StopSound=function(h) stopped=h end
-faction="Alliance" UnitFactionGroup=function() return faction end UnitName=function() return "New Guy" end UnitGUID=function() return npcguid end
+faction="Alliance" UnitFactionGroup=function(u) if u=="npc" then return npcfaction end return faction end UnitName=function() return "New Guy" end UnitGUID=function() return npcguid end
 GetMerchantNumItems=function() return #shop end GetMerchantItemID=function(i) return shop[i] end GetMerchantFilter=function() return 2 end soldout={}
 C_MerchantFrame={GetItemInfo=function(i) return {numAvailable=soldout[shop[i]] and 0 or -1} end}
 Settings={RegisterCanvasLayoutCategory=function() return {GetID=function() return 1 end} end,RegisterAddOnCategory=function() end,OpenToCategory=function() opened=true end}
-C_Timer={NewTicker=function(_,fn) scan=fn end,After=function(_,fn) later=fn end}
+today={year=2026,month=11,monthDay=20,hour=12} events={} C_DateAndTime={GetCurrentCalendarTime=function() return today end}
+C_Calendar={OpenCalendar=function() end,GetMonthInfo=function() return {year=2026,month=10} end,GetNumDayEvents=function(o) return o==calOffset and #events or 0 end,GetDayEvent=function(_,_,i) return events[i] end}
+C_Timer={NewTicker=function(s,fn) if s==1 then scan=fn end end,After=function(_,fn) later=fn end}
 local ns={} for _,n in ipairs{"Data","RecipeScout"} do assert(loadfile("RecipeScout/"..n..".lua"))("RecipeScout",ns) end
 local ev for _,f in ipairs(frames) do if f.scripts.OnEvent then ev=f.scripts.OnEvent end end
 local win for _,f in ipairs(frames) do if f.scripts.OnUpdate then win=f end end
@@ -72,8 +74,29 @@ ok(not mark(2698):find("limited"),"unlimited recipe has no mark")
 soldout[2698]=true fire("MERCHANT_SHOW") ok(has(2698) and mark(2698):find("sold out"),"sold-out recipe stays, marked sold out")
 now=now+2000 fire("BAG_UPDATE_DELAYED") scan() ok(mark(2698):find("limited"),"then marked limited after 30 min") soldout={}
 shop={2698,false} fire("MERCHANT_SHOW") ok(later,"waits for items still loading") shop={2698,2697} later() scan() ok(has(2697),"then reads them")
+-- a recipe missing on one visit comes back after a week
+do shop={2698} fire("MERCHANT_SHOW") scan() ok(not has(2697),"missing recipe hidden") now=now+6*86400 fire("BAG_UPDATE_DELAYED") scan() ok(not has(2697),"still hidden after 6 days")
+  now=now+2*86400 fire("BAG_UPDATE_DELAYED") scan() ok(has(2697),"listed again after 8 days")
+  RecipeScoutDB.absent[340]={[2697]=0} RecipeScoutDB.visited[340]=now fire("ADDON_LOADED","RecipeScout") fire("BAG_UPDATE_DELAYED") scan() ok(not has(2697),"old for-good entry still hides")
+  now=now+8*86400 fire("BAG_UPDATE_DELAYED") scan() ok(has(2697),"but now wears off too") RecipeScoutDB.absent[340]=nil end
+-- holiday vendors: Khole Jinglepocket (Winter Veil, Stormwind), Gelvas Grimegate (Darkmoon Faire)
+do local function at(y,m,d,h) today={year=y,month=m,monthDay=d,hour=h or 12} fire("CALENDAR_UPDATE_EVENT_LIST") scan() end
+  local function near(npc) for _,f in ipairs(frames) do if win.shown and f.shown and f.dist and f.near and f.near.npc==npc then return true end end return false end
+  local x,y=px,py px,py=1453*10000-592,-550 skills[1]={"Cooking",300,185} fire("SKILL_LINES_CHANGED")
+  at(2026,12,15,5) ok(not near(13435),"Winter Veil vendor hidden before it opens") at(2026,12,15,6) ok(near(13435),"shown once it opens")
+  at(2027,1,2,5) ok(near(13435),"and until it closes") at(2027,1,2,6) ok(not near(13435),"then hidden") at(2027,7,1) ok(not near(13435),"and in summer")
+  ok(#ns.vendors[13435][6]>0,"data kept")
+  skills[1]={"Leatherworking",300,ns.recipes[22729][2]} fire("SKILL_LINES_CHANGED") RecipeScoutDB.locked=true
+  px,py=1429*10000-690,-414 at(2026,12,8) ok(not near(14828),"Faire in Mulgore: nothing in Elwynn") at(2027,1,5) ok(near(14828),"Faire in Elwynn: shown there")
+  at(2027,1,11,4) ok(not near(14828),"hidden when it closes")
+  local function time(m,d) return {year=2027,month=m,monthDay=d,hour=4} end
+  calOffset=11 events={{eventID=375,calendarType="HOLIDAY",startTime=time(9,6),endTime=time(9,13)}} at(2027,9,7) ok(not near(14828),"calendar: Mulgore, so not in Elwynn")
+  events[1].eventID=374 at(2027,9,7) ok(near(14828),"calendar: Elwynn, past the known dates") at(2027,9,13,4) ok(not near(14828),"calendar: over")
+  events={} RecipeScoutDB.locked=false at(2026,11,20) px,py=x,y skills[1]={"Cooking",60,185} fire("SKILL_LINES_CHANGED") scan() end
 -- unknown vendor learned
 npcguid="Creature-0-1-2-3-999999-0000" shop={2698} fire("MERCHANT_SHOW") ok(RecipeScoutDB.learned[999999]~=nil,"unknown vendor learned")
+ok(RecipeScoutDB.learned[999999][2]=="","neutral vendor learned for both sides")
+npcfaction="Horde" fire("MERCHANT_SHOW") ok(ns.vendors[999999][2]=="H","a later visit corrects its side") npcfaction=nil
 npcguid="Player-1-2" fire("MERCHANT_SHOW")
 -- dungeon vendor
 cont=99 zone="Area1585" skills[1]={"Blacksmithing",300,164} RecipeScoutDB.locked=true fire("SKILL_LINES_CHANGED") scan() ok(win.shown and #rows()>0,"dungeon vendor shown inside the dungeon")

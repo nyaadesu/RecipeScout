@@ -30,6 +30,7 @@ local SOUNDS = {
 }
 local ALERT_COOLDOWN = 600      -- seconds before the same vendor alerts again
 local SOLD_OUT_TIME = 1800      -- limited stock: say "sold out" for this long after seeing it gone
+local NOT_SOLD_TIME = 7 * 86400 -- recipe missing from a shop you opened: hide it this long, then list it again
 local NO_RECIPES_TIME = 86400   -- vendor listed none of its recipes: could be a filter, so ask again after a day
 local MAX_VENDORS = 3
 local MAX_RECIPES = 3           -- per vendor, until you click "+x more"
@@ -119,6 +120,77 @@ local function LockedBy(r)
     end
 end
 
+---------------------------------------------------------------------------
+-- Holidays: seasonal vendors only count while their event is on
+---------------------------------------------------------------------------
+local ELWYNN, MULGORE = 1429, 1412
+-- [calendar event ID] = map the event is on, or true
+local WINTER_VEIL = { [141] = true }
+local FAIRE = { [374] = ELWYNN, [375] = MULGORE, [479] = true }
+local HOLIDAY_OF = {     -- seasonal vendor -> its event
+    [13420] = WINTER_VEIL, [13429] = WINTER_VEIL, [13432] = WINTER_VEIL, [13433] = WINTER_VEIL, [13435] = WINTER_VEIL,
+    [14828] = FAIRE,
+}
+-- The Faire's opening Mondays in the client data, as yyyymmdd. It lasts a week, from 4:00 to 4:00.
+local FAIRE_DATES = {
+    [20261207] = MULGORE, [20270104] = ELWYNN, [20270208] = MULGORE, [20270308] = ELWYNN,
+    [20270405] = MULGORE, [20270503] = ELWYNN, [20270607] = MULGORE,
+}
+local holidays = {}      -- event -> where it is on now (map or true), nil when it's off
+
+-- Calendar time as one number that sorts: yyyymmddhh
+local function Stamp(t) return ((t.year * 100 + t.month) * 100 + t.monthDay) * 100 + (t.hour or 0) end
+
+-- Known dates, for when the calendar isn't loaded yet or its holidays are filtered out
+local function OnByDate(event, now)
+    if event == WINTER_VEIL then -- 15 December to 2 January, 6:00
+        local day = now % 1000000
+        return day >= 121506 or day < 10206
+    end
+    for start, map in pairs(FAIRE_DATES) do
+        if now >= start * 100 + 4 and now < (start + 7) * 100 + 4 then return map end
+    end
+end
+
+local function OnByCalendar(event, today, now)
+    local month = C_Calendar.GetMonthInfo(0) -- the month the calendar window shows, not always this one
+    if not month then return end
+    local offset = (today.year - month.year) * 12 + today.month - month.month
+    for i = 1, C_Calendar.GetNumDayEvents(offset, today.monthDay) or 0 do
+        local e = C_Calendar.GetDayEvent(offset, today.monthDay, i)
+        if e and not secret(e.eventID) and e.calendarType == "HOLIDAY" and event[e.eventID]
+            and now >= Stamp(e.startTime) and now < Stamp(e.endTime) then
+            return event[e.eventID]
+        end
+    end
+end
+
+local function ReadHolidays()
+    local today = C_DateAndTime.GetCurrentCalendarTime()
+    if not today then return end
+    local now = Stamp(today)
+    for _, event in ipairs({ WINTER_VEIL, FAIRE }) do
+        local ok, on = pcall(OnByCalendar, event, today, now)
+        on = ok and on or OnByDate(event, now) or nil
+        if holidays[event] ~= on then
+            holidays[event] = on
+            Changed()
+        end
+    end
+end
+
+-- Is this vendor around today?
+local function InSeason(npc)
+    local event = HOLIDAY_OF[npc]
+    return not event or holidays[event] ~= nil
+end
+
+-- The Faire moves between Elwynn and Mulgore: is it at this spot now?
+local function SpotInSeason(npc, map)
+    local where = HOLIDAY_OF[npc] and holidays[HOLIDAY_OF[npc]]
+    return type(where) ~= "number" or where == map
+end
+
 -- What's It For? (optional) saves every shop you open on Forever: [item][npc] = {limited, ...}
 local wifShops = {}      -- npc -> true: a shop it has seen
 
@@ -137,7 +209,10 @@ local function ReadWifShops()
     for _, offers in pairs(WifData() or {}) do
         if type(offers) == "table" then
             for npc, offer in pairs(offers) do
-                if type(offer) == "table" then wifShops[npc] = true end
+                if type(offer) == "table" then
+                    wifShops[npc] = true
+                    db().wifSeen[npc] = db().wifSeen[npc] or time()
+                end
             end
         end
     end
@@ -150,14 +225,15 @@ local function IsLimited(npc, item)
     return offer and offer.limited and true or false
 end
 
--- Did a visit show that this vendor doesn't sell the recipe? Our own last visit counts first.
+-- Did a visit show that this vendor doesn't sell the recipe? Our own last visit counts first. This wears off:
+-- the recipe may only have been sold out.
 local function NotSoldHere(npc, item)
     if db().visited[npc] then
         local absent = db().absent[npc]
         local untilTime = absent and absent[item]
-        return untilTime and (untilTime == 0 or untilTime > time()) or false
+        return untilTime and untilTime > time() or false
     end
-    return wifShops[npc] and not WifSaw(npc, item) or false
+    return wifShops[npc] and time() < db().wifSeen[npc] + NOT_SOLD_TIME and not WifSaw(npc, item) or false
 end
 
 -- Recipes worth buying from this vendor:
@@ -167,7 +243,7 @@ local function Wanted(npc)
     if list then return list end
     list = {}
     local v = ns.vendors[npc]
-    if v[V_SIDE] == "" or v[V_SIDE] == side then
+    if (v[V_SIDE] == "" or v[V_SIDE] == side) and InSeason(npc) then
         for _, item in ipairs(v[V_ITEMS]) do
             local r = ns.recipes[item]
             local rank = r and skills[r[SKILL]]
@@ -224,7 +300,7 @@ end
 local function Nearest(npc, continent, x, y)
     local best, spot
     for _, s in ipairs(spots[npc] or BuildSpots(npc)) do
-        if s[1] == continent then
+        if s[1] == continent and SpotInSeason(npc, s[4]) then
             local d = (s[2] - x) ^ 2 + (s[3] - y) ^ 2
             if not best or d < best then best, spot = d, s end
         end
@@ -798,6 +874,10 @@ local function ReadMerchant(tries)
         return
     end
     local v = ns.vendors[npc]
+    -- A vendor we learned: whose side is it on? (Up to 0.8.0 it was saved for the finder's own side only.)
+    local faction = UnitFactionGroup("npc")
+    local vendorSide = faction == "Alliance" and "A" or faction == "Horde" and "H" or "" -- "" = sells to both
+    if v and db().learned[npc] == v and not secret(faction) then v[V_SIDE] = vendorSide end
     -- A vendor (or a recipe on one) the data doesn't have: remember it
     if next(sold) then
         local learned = db().learned[npc]
@@ -811,7 +891,7 @@ local function ReadMerchant(tries)
                     local name = UnitName("npc")
                     if not p or not name or secret(name) then break end
                     local mx, my = p:GetXY()
-                    v = { name, side, false, 0, { map, mx * 100, my * 100 }, {} }
+                    v = { name, vendorSide, false, 0, { map, mx * 100, my * 100 }, {} }
                     ns.vendors[npc] = v
                     learned = v
                     db().learned[npc] = v
@@ -825,7 +905,7 @@ local function ReadMerchant(tries)
         end
     end
     -- Limited recipes not in the shop are sold out: they stay on the list, marked. Any other recipe that isn't
-    -- in the shop is not sold here, whatever the data says. Each visit starts over.
+    -- in the shop is hidden for a week, whatever the data says. Each visit starts over.
     if v and not loading then
         local absent, gone = {}, {}
         for _, item in ipairs(v[V_ITEMS]) do
@@ -833,7 +913,7 @@ local function ReadMerchant(tries)
                 if IsLimited(npc, item) then
                     gone[item] = time()
                 else
-                    absent[item] = next(sold) and 0 or time() + NO_RECIPES_TIME
+                    absent[item] = time() + (next(sold) and NOT_SOLD_TIME or NO_RECIPES_TIME)
                 end
             end
         end
@@ -976,7 +1056,14 @@ function handlers.ADDON_LOADED(name)
     RecipeScoutDB.gone = RecipeScoutDB.gone or {}
     RecipeScoutDB.limited = RecipeScoutDB.limited or {}
     RecipeScoutDB.visited = RecipeScoutDB.visited or {}
+    RecipeScoutDB.wifSeen = RecipeScoutDB.wifSeen or {}
     RecipeScoutDB.stock = nil -- v0.1
+    -- Up to 0.8.0 a missing recipe was hidden for good, saved as 0
+    for npc, items in pairs(RecipeScoutDB.absent) do
+        for item, untilTime in pairs(items) do
+            if untilTime == 0 then items[item] = (RecipeScoutDB.visited[npc] or time()) + NOT_SOLD_TIME end
+        end
+    end
     for npc, l in pairs(RecipeScoutDB.learned) do
         local v = ns.vendors[npc]
         if not v then
@@ -1002,11 +1089,15 @@ function handlers.PLAYER_LOGIN()
     BuildPanel()
     ReadWifShops()
     ReadSkills()
+    pcall(C_Calendar.OpenCalendar) -- asks the server for the calendar; the window stays closed
+    ReadHolidays()
+    C_Timer.NewTicker(60, ReadHolidays)
     C_Timer.NewTicker(1, Scan)
 end
 
 handlers.PLAYER_REGEN_DISABLED = HideMarkButton -- the last moment it may still be hidden
 handlers.PLAYER_ENTERING_WORLD = ReadSkills
+handlers.CALENDAR_UPDATE_EVENT_LIST = ReadHolidays
 handlers.SKILL_LINES_CHANGED = ReadSkills
 handlers.SPELLS_CHANGED = Changed
 handlers.NEW_RECIPE_LEARNED = function(spell) known[spell] = true Changed() end

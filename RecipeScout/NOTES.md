@@ -12,7 +12,8 @@ Small window that appears when a vendor selling recipes for the character's prof
 - Same vendor alerts at most every 10 min. Closing the window dismisses those vendors until you leave range.
 - Limited-stock recipes always stay listed, marked "limited", or "sold out" for 30 min after a visit without them (user's wish).
   Limited comes only from real Forever shops: own visits (`numAvailable >= 0`) and What's It For?'s saved `WhatsItForVendors.Forever`.
-- Opening a vendor hides unlimited recipes it does not list (`absent`) and learns vendors the data lacks.
+- Holiday vendors only count while their event is on (user): calendar event IDs, or known dates (`FAIRE_DATES` ends June 2027).
+- Opening a vendor hides unlimited recipes it does not list for a week (`absent`) and learns vendors the data lacks.
 - Merchant's Favor (currency 3402) standing is guessed from price, as What's It For? does: 60+ Friendly, 90+ Honored.
 
 ## Data
@@ -54,3 +55,8 @@ Set the version in `RecipeScout.toc`, commit, then push a tag with that version 
   child of or anchored to the window (that would protect the window in combat). Offline tests only: marking not yet confirmed in game.
 - 2026-12-28 v0.8.0: the same vendor click also pings it (user; option `ping`, on, separate from `mark`): `/ping [@target,exists] 5` in the macro.
   5 = AlertNotThreat, from Blizzard's SlashCommandsOverrides.lua; with no target it sends nothing. Not yet confirmed in game, nor whether solo pings show.
+- 2026-12-28 v0.8.1: holiday vendors hidden outside their event (user). Winter Veil and the Faire are found by calendar event ID (141; 374 Elwynn,
+  375 Mulgore) or by known dates; the Faire vendor only counts where the Faire is. The event IDs are not yet confirmed in game.
+  A recipe missing from an opened shop is hidden for a week, not for good (user): it may have been sold out. Old saved entries and shops
+  known from What's It For? wear off the same way. Downside: wrong entries in the baked data come back after a week, until the shop is opened again.
+  A vendor the data lacks is saved with its own faction (`UnitFactionGroup("npc")`, nil = sells to both), not the finder's; revisiting fixes old ones.
