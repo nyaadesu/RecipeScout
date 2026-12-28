@@ -79,3 +79,5 @@ Set the version in `RecipeScout.toc`, commit, then push a tag with that version 
   fading out at the edges (`Fade.tga`, drawn by `assets/fade.py`, 80%), gold line under the title, flat gold gear, X and arrow, bright gold
   (`NORMAL_FONT_COLOR`), larger text (18, 16, 14, 12, still the tracker's fonts) and more room between rows. The tracker's header bar and box are gone.
   A new texture file needs a full game restart, not just /reload. Not yet confirmed in game.
+- 2026-12-28 v0.9.3: 0.9.2 seen in game, "better" (user). Skill text raised 1px onto the recipe name's baseline; gear and arrows brighter
+  (a second, additive copy of the same art). These touches are not yet confirmed in game.
