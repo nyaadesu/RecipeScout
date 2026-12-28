@@ -75,3 +75,7 @@ Set the version in `RecipeScout.toc`, commit, then push a tag with that version 
   name is cut off. Offline tests only: the look is not yet confirmed in game.
 - 2026-12-28 v0.9.1: 0.9.0 seen in game (screenshot): art, fonts and layout load right. Text was hard to read over bright sand, so the background
   went from 60% to 85%, recipes you can't use yet are less faded and the red is lighter. This change is not yet confirmed in game.
+- 2026-12-28 v0.9.2: 0.9.0's tracker art looked "very unlike" the mockup (user), so the window now follows the mockup itself: soft black background
+  fading out at the edges (`Fade.tga`, drawn by `assets/fade.py`, 80%), gold line under the title, flat gold gear, X and arrow, bright gold
+  (`NORMAL_FONT_COLOR`), larger text (18, 16, 14, 12, still the tracker's fonts) and more room between rows. The tracker's header bar and box are gone.
+  A new texture file needs a full game restart, not just /reload. Not yet confirmed in game.
