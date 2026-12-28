@@ -66,3 +66,5 @@ Set the version in `RecipeScout.toc`, commit, then push a tag with that version 
   (7678, 15742) than the vendor sells (18160, 20253, which needs Timbermaw Friendly). Left out: Invoker's Cord and Mantle
   at Borya and Elynna (only AllTheThings says so, as in Season of Discovery; other Forever sources call them drops).
   0.8.1 had the wrong Faire event IDs (374, 375 are Classic's); its dates covered for it.
+- 2026-12-28 v0.8.3: new logo, the radar as a block print (user's pick; the owl drafts were turned down). `assets/icon.html` draws both sizes: `assets/icon.png`
+  (512px) and a simpler cut for small sizes, `Icon.tga` (64x64, uncompressed, 32-bit), used in the in-game addon list. Not yet confirmed in game.

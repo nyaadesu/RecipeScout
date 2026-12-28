@@ -1,0 +1,25 @@
+<!doctype html>
+<!-- Source of the Recipe Scout logo. Open in a browser: the first canvas is icon.png (scaled to 512px),
+     the second is the simpler cut for small sizes, RecipeScout/Icon.tga (scaled to 64px). -->
+<body style="margin:0;background:#000"><script>
+let sd;const R=()=>{sd=(sd*1664525+1013904223)>>>0;return sd/4294967296},rr=(a,b)=>a+(b-a)*R(),T=Math.PI*2;
+const mk=(id,s=1024)=>{const c=document.createElement('canvas');c.id=id;c.width=c.height=s;document.body.append(c);return c.getContext('2d')};
+for(const small of[false,true]){sd=5;const g=mk(small?'small':'print');g.fillStyle='#080d13';g.fillRect(0,0,1024,1024);const K='#182735',W='#e9ecea',M='#e5263f',X=512,Y=512;
+const cut=(pts,w,c)=>{g.fillStyle=c;const a=[],b=[];pts.forEach(([x,y],i)=>{const[n,m]=pts[Math.min(i+1,pts.length-1)],[o,l]=pts[Math.max(i-1,0)],h=Math.atan2(m-l,n-o)+Math.PI/2,e=Math.min(1,.3+Math.sin(Math.PI*i/(pts.length-1))*1.6),k=w*e*rr(.8,1.15)/2;a.push([x+Math.cos(h)*k,y+Math.sin(h)*k]);b.unshift([x-Math.cos(h)*k,y-Math.sin(h)*k])});g.beginPath();[...a,...b].forEach(v=>g.lineTo(...v));g.fill()};
+const seg=(x,y,u,v,w,c,n=9)=>cut(Array.from({length:n},(_,i)=>[x+(u-x)*i/(n-1)+rr(-1.5,1.5),y+(v-y)*i/(n-1)+rr(-1.5,1.5)]),w,c),arc=(r,a,b,w,c)=>cut(Array.from({length:14},(_,i)=>{const t=a+(b-a)*i/13;return[X+Math.cos(t)*(r+rr(-1.5,1.5)),Y+Math.sin(t)*(r+rr(-1.5,1.5))]}),w,c);
+g.fillStyle=K;g.beginPath();for(let a=0;a<T;a+=.05)g.lineTo(X+Math.cos(a)*(486+rr(-4,4)),Y+Math.sin(a)*(486+rr(-4,4)));g.fill();
+for(let i=0;i<14;i++)arc(448,i*T/14+.03,(i+1)*T/14-.03,small?30:15,W);
+if(!small)for(let i=0;i<60;i++){const a=i*T/60;seg(X+Math.cos(a)*405,Y+Math.sin(a)*405,X+Math.cos(a)*(i%5?424:432),Y+Math.sin(a)*(i%5?424:432),i%5?7:13,W,4)}
+if(!small)for(let i=0;i<9;i++)arc(290,i*T/9+.05,(i+1)*T/9-.05,10,W);
+const A=-.78;if(small)for(let i=1;i<7;i++){const a=A-i*.2;seg(X+Math.cos(a)*120,Y+Math.sin(a)*120,X+Math.cos(a)*(405-i*6),Y+Math.sin(a)*(405-i*6),50-i*5,W,12)}else for(let i=0;i<20;i++){const a=A-i*.062,l=395-(i%2)*30-i*3;seg(X+Math.cos(a)*(90+(i%2)*90),Y+Math.sin(a)*(90+(i%2)*90),X+Math.cos(a)*l,Y+Math.sin(a)*l,Math.max(3,17-i*.75),W,12)}
+seg(X,Y,X+Math.cos(A)*418,Y+Math.sin(A)*418,small?64:28,M,14);
+const poly=(p,c)=>{g.fillStyle=c;g.beginPath();p.forEach(v=>g.lineTo(v[0]+rr(-3,3),v[1]+rr(-3,3)));g.fill()};
+g.save();g.translate(X,Y);g.rotate(-.1);g.scale(small?1.04:.84,small?1.04:.84);g.translate(-X,-Y+20);
+poly([[322,292],[702,292],[722,344],[702,404],[662,408],[662,622],[704,628],[722,682],[702,740],[322,740],[302,682],[322,628],[362,622],[362,408],[322,404],[302,344]],K);
+poly([[388,400],[636,400],[636,630],[388,630]],W);for(const y of[348,684])poly([[340,y-36],[684,y-36],[700,y],[684,y+36],[340,y+36],[324,y]],W);
+if(!small)for(const y of[348,684]){for(let i=0;i<5;i++)seg(350+i*8,y+8+i*6,674-i*14,y+8+i*6,4.5,K,16);seg(352,y-34,352,y+34,7,K,5)}
+if(!small)for(let i=0;i<11;i++)seg(634,412+i*20,606-(i%3)*8,418+i*20,6,K,4);
+if(small){seg(412,462,612,458,40,K);seg(412,552,520,550,40,K)}else{seg(420,452,580,448,16,K);seg(420,508,584,506,16,K);seg(420,564,520,562,16,K)}g.fillStyle=M;g.beginPath();for(let a=0;a<T;a+=.25)g.lineTo(588+Math.cos(a)*rr(35,42)*(small?1.35:1),590+Math.sin(a)*rr(35,42)*(small?1.35:1));g.fill();g.restore();
+for(const[x,y,r]of small?[[200,650,40],[836,650,40]]:[[700,215,30],[210,640,24],[812,660,22]]){for(const[k,c]of[[r+13,K],[r,x==700?M:W]]){g.fillStyle=c;g.beginPath();for(let a=0;a<T;a+=.3)g.lineTo(x+Math.cos(a)*k*rr(.92,1.06),y+Math.sin(a)*k*rr(.92,1.06));g.fill()}}
+if(!small)for(let i=0;i<900;i++){g.fillStyle='rgba(233,236,234,.5)';g.beginPath();g.arc(rr(0,1024),rr(0,1024),rr(.5,2.2),0,T);g.fill()}}
+</script>

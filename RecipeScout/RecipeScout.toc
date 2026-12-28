@@ -2,11 +2,11 @@
 ## Title: Recipe Scout
 ## Notes: Tells you when a vendor nearby sells recipes your professions can use and you don't own yet (/rs).
 ## Author: Ariel
-## Version: 0.8.2
+## Version: 0.8.3
 ## X-License: GPL-3.0-or-later
 ## SavedVariables: RecipeScoutDB
 ## OptionalDeps: WhatsItFor
-## IconTexture: Interface\Icons\INV_Scroll_03
+## IconTexture: Interface\AddOns\RecipeScout\Icon.tga
 
 Data.lua
 Extra.lua
