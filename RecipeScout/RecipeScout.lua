@@ -36,8 +36,9 @@ local MAX_VENDORS = 3
 local MAX_RECIPES = 3           -- per vendor, until you click "+x more"
 local MARKER = 1                -- raid marker for the vendor: star
 local PING = 5                  -- ping type for /ping: "not a threat" (the numbers work in every language)
-local WIDTH, PAD = 320, 9
-local VENDOR_H, RECIPE_H, MORE_H = 28, 32, 18
+local WIDTH, PAD = 320, 8
+local ROW = WIDTH - 2 * PAD
+local HEADER_H, VENDOR_H, RECIPE_H, MORE_H = 32, 24, 20, 18
 
 -- Data.lua fields
 local SPELL, SKILL, REQ, PRICE, FACTION, STANDING, SIDE, SPEC, QUEST, RENOWN, NAME, TOKEN = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12
@@ -400,7 +401,25 @@ local function OpenSettings()
     Settings.OpenToCategory(category:GetID())
 end
 
-local win = CreateFrame("Frame", "RecipeScoutFrame", UIParent, "BasicFrameTemplateWithInset")
+-- The window looks like the game's quest tracker: its fonts, gold headings, header art and soft dark background
+-- (Blizzard_ObjectiveTracker). Anything missing from the client falls back to plain fonts or no art.
+local LINE_FONT = ObjectiveTrackerFont12 and "ObjectiveTrackerFont12" or "GameFontHighlight"
+local HEADER_FONT = ObjectiveTrackerFont14 and "ObjectiveTrackerFont14" or "GameFontNormal"
+local GOLD = OBJECTIVE_TRACKER_BLOCK_HEADER_COLOR or { r = 0.75, g = 0.61, b = 0 }
+local BRIGHT_GOLD = NORMAL_FONT_COLOR or { r = 1, g = 0.82, b = 0 }
+local BACKGROUND_ALPHA = 0.6
+
+local function Text(parent, font, color)
+    local fs = parent:CreateFontString(nil, "ARTWORK", font)
+    fs:SetShadowOffset(1, -1)
+    fs:SetShadowColor(0, 0, 0)
+    fs:SetJustifyH("LEFT")
+    fs:SetWordWrap(false)
+    if color then fs:SetTextColor(color.r, color.g, color.b) end
+    return fs
+end
+
+local win = CreateFrame("Frame", "RecipeScoutFrame", UIParent)
 win:SetSize(WIDTH, 60)
 win:SetPoint("RIGHT", UIParent, "RIGHT", -260, 80)
 win:SetFrameStrata("MEDIUM")
@@ -426,8 +445,29 @@ win:SetScript("OnDragStop", function(self)
     if left then db().pos = { left, top } end
 end)
 
-local head = win.TitleText or win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-if not win.TitleText then head:SetPoint("TOP", 0, -5) end
+local bg = CreateFrame("Frame", nil, win)
+bg:SetFrameLevel(win:GetFrameLevel())
+bg:SetPoint("TOPLEFT", -12, 0)
+bg:SetPoint("BOTTOMRIGHT", 12, -10)
+bg:SetAlpha(BACKGROUND_ALPHA)
+if NineSliceUtil and NineSliceUtil.ApplyUniqueCornersLayout then
+    NineSliceUtil.ApplyUniqueCornersLayout(bg, "common-opacity-background")
+end
+
+local header = CreateFrame("Frame", nil, win)
+header:SetPoint("TOPLEFT")
+header:SetPoint("TOPRIGHT")
+header:SetHeight(HEADER_H)
+local HEADER_ART = "ui-questtracker-primary-objective-header"
+local art = C_Texture.GetAtlasInfo(HEADER_ART)
+if art then
+    local t = header:CreateTexture(nil, "BACKGROUND")
+    t:SetAtlas(HEADER_ART)
+    t:SetSize(art.width * WIDTH / 260, art.height) -- drawn for the tracker's width of 260
+    t:SetPoint("CENTER")
+end
+local head = Text(header, HEADER_FONT, BRIGHT_GOLD)
+head:SetPoint("LEFT", PAD, 0)
 head:SetText(TITLE)
 
 -- Fades in when a vendor comes into range
@@ -443,11 +483,9 @@ local shown = {}         -- what the window lists: { {npc, dist, spot}, ... }
 local dismissed = {}     -- npc -> true until you walk away
 local preview = false
 
-local close = win.CloseButton or CreateFrame("Button", nil, win, "UIPanelCloseButton")
--- the template's 24px button covers the frame's edge: make it fit inside the title bar
+local close = CreateFrame("Button", nil, win, "UIPanelCloseButton")
 close:SetSize(18, 18)
-close:ClearAllPoints()
-close:SetPoint("TOPRIGHT", -4, -3)
+close:SetPoint("RIGHT", header, "RIGHT", -4, 0)
 close:SetScript("OnClick", function()
     for _, n in ipairs(shown) do dismissed[n.npc] = true end
     preview = false
@@ -456,7 +494,7 @@ end)
 
 local gear = CreateFrame("Button", nil, win)
 gear:SetSize(16, 16)
-gear:SetPoint("RIGHT", close, "LEFT", -2, 0)
+gear:SetPoint("RIGHT", close, "LEFT", -3, 0)
 gear:SetHitRectInsets(-2, -1, -2, -2)
 gear:SetNormalAtlas("questlog-icon-setting")
 gear:SetHighlightAtlas("questlog-icon-setting", "ADD")
@@ -471,7 +509,11 @@ gear:SetScript("OnLeave", GameTooltip_Hide)
 
 local vendorRows, recipeRows = {}, {}
 
-local WHITE = "Interface\\Buttons\\WHITE8X8"
+-- Vendor names brighten under the mouse, like quest titles in the tracker
+local function Light(row, on)
+    local c = on and BRIGHT_GOLD or GOLD
+    row.name:SetTextColor(c.r, c.g, c.b)
+end
 
 -- Marking or pinging an NPC only works from Blizzard's secure button, but such a button inside the window (or anchored to it)
 -- would keep the window from showing, hiding or resizing in combat. So one invisible button, placed by screen
@@ -485,7 +527,7 @@ markBtn:SetAttribute("type", "macro")
 markBtn:Hide()
 
 local function HideMarkButton()
-    if markBtn.row then markBtn.row:UnlockHighlight() end
+    if markBtn.row then Light(markBtn.row, false) end
     markBtn.row = nil
     markBtn:Hide()
 end
@@ -504,9 +546,9 @@ local function UpdateMarkButton()
         if markBtn:IsShown() then HideMarkButton() end
         return
     end
-    if markBtn.row and markBtn.row ~= over then markBtn.row:UnlockHighlight() end
+    if markBtn.row and markBtn.row ~= over then Light(markBtn.row, false) end
     markBtn.row = over
-    over:LockHighlight()
+    Light(over, true)
     local scale = over:GetEffectiveScale() / UIParent:GetEffectiveScale()
     markBtn:ClearAllPoints()
     markBtn:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left * scale, bottom * scale)
@@ -543,42 +585,39 @@ markBtn:SetScript("OnLeave", function()
 end)
 win:SetScript("OnHide", function() if not InCombatLockdown() then HideMarkButton() end end)
 
--- A soft band of colour fading out to the right
-local function Band(row, layer, cr, cg, cb, a)
-    local t = row:CreateTexture(nil, layer)
-    t:SetTexture(WHITE)
-    t:SetGradient("HORIZONTAL", CreateColor(cr, cg, cb, a), CreateColor(cr, cg, cb, 0))
-    return t
+-- The game's own highlight for lines in a list
+local function Highlight(row)
+    local t = row:CreateTexture(nil, "HIGHLIGHT")
+    t:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+    t:SetBlendMode("ADD")
+    t:SetAlpha(0.5)
+    t:SetAllPoints()
 end
 
 local function VendorRow(i)
     local row = vendorRows[i]
     if row then return row end
     row = CreateFrame("Button", nil, win)
-    row:SetSize(WIDTH - 2 * PAD - 2, VENDOR_H)
-    Band(row, "BACKGROUND", 0.85, 0.6, 0.15, 0.28):SetAllPoints()
-    local line = Band(row, "BORDER", 1, 0.82, 0.3, 0.7)
-    line:SetPoint("BOTTOMLEFT")
-    line:SetPoint("BOTTOMRIGHT")
-    line:SetHeight(1)
-    Band(row, "HIGHLIGHT", 1, 0.82, 0.3, 0.2):SetAllPoints()
+    row:SetSize(ROW, VENDOR_H)
     row.arrow = row:CreateTexture(nil, "ARTWORK")
-    row.arrow:SetSize(30, 30)
-    row.arrow:SetPoint("CENTER", row, "LEFT", 14, 0)
+    row.arrow:SetSize(26, 26)
+    row.arrow:SetPoint("CENTER", row, "LEFT", 8, 0)
     row.arrow:SetTexture("Interface\\Minimap\\MinimapArrow")
-    row.dist = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    row.dist:SetPoint("RIGHT", -6, 0)
-    row.name = row:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    row.name:SetPoint("LEFT", 29, 0)
+    row.dist = Text(row, LINE_FONT, { r = 0.8, g = 0.8, b = 0.8 })
+    row.dist:SetPoint("RIGHT")
+    row.name = Text(row, HEADER_FONT, GOLD)
+    row.name:SetPoint("LEFT", 20, 0)
     row.name:SetPoint("RIGHT", row.dist, "LEFT", -6, 0)
-    row.name:SetJustifyH("LEFT")
-    row.name:SetWordWrap(false)
     row:SetScript("OnClick", ClickVendor)
     row:SetScript("OnEnter", function(self)
+        Light(self, true)
         VendorTip(self)
         UpdateMarkButton()
     end)
-    row:SetScript("OnLeave", GameTooltip_Hide)
+    row:SetScript("OnLeave", function(self)
+        GameTooltip:Hide()
+        if markBtn.row ~= self then Light(self, false) end -- the button now covering the row keeps it lit
+    end)
     vendorRows[i] = row
     return row
 end
@@ -587,28 +626,18 @@ local function RecipeRow(i)
     local row = recipeRows[i]
     if row then return row end
     row = CreateFrame("Button", nil, win)
-    row:SetSize(WIDTH - 2 * PAD - 2, RECIPE_H)
-    Band(row, "HIGHLIGHT", 1, 1, 1, 0.12):SetAllPoints()
+    row:SetSize(ROW, RECIPE_H)
+    Highlight(row)
     row.icon = row:CreateTexture(nil, "ARTWORK")
-    row.icon:SetSize(24, 24)
-    row.icon:SetPoint("LEFT", 4, 0)
+    row.icon:SetSize(16, 16)
+    row.icon:SetPoint("LEFT", 20, 0)
     row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-    row.border = row:CreateTexture(nil, "OVERLAY")
-    row.border:SetTexture("Interface\\Common\\WhiteIconFrame")
-    row.border:SetPoint("TOPLEFT", row.icon, -1, 1)
-    row.border:SetPoint("BOTTOMRIGHT", row.icon, 1, -1)
-    row.price = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    row.price:SetPoint("RIGHT", -6, 0)
-    row.name = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 7, 1)
-    row.name:SetPoint("RIGHT", row.price, "LEFT", -6, 0)
-    row.name:SetJustifyH("LEFT")
-    row.name:SetWordWrap(false)
-    row.sub = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    row.sub:SetPoint("BOTTOMLEFT", row.icon, "BOTTOMRIGHT", 7, 0)
-    row.sub:SetPoint("RIGHT", row.price, "LEFT", -6, 0)
-    row.sub:SetJustifyH("LEFT")
-    row.sub:SetWordWrap(false)
+    row.price = Text(row, LINE_FONT, { r = 1, g = 1, b = 1 })
+    row.price:SetPoint("RIGHT")
+    row.name = Text(row, LINE_FONT)
+    row.name:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
+    row.sub = Text(row, LINE_FONT, { r = 0.6, g = 0.6, b = 0.6 })
+    row.sub:SetPoint("LEFT", row.name, "RIGHT", 6, 0)
     row:SetScript("OnClick", ClickVendor)
     row:SetScript("OnEnter", function(self)
         local e = self.entry
@@ -644,13 +673,11 @@ local function MoreRow(i)
     local row = moreRows[i]
     if row then return row end
     row = CreateFrame("Button", nil, win)
-    row:SetSize(WIDTH - 2 * PAD - 2, MORE_H)
-    Band(row, "HIGHLIGHT", 1, 1, 1, 0.12):SetAllPoints()
-    row.text = row:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-    row.text:SetPoint("LEFT", 35, 0)
-    row.text:SetPoint("RIGHT", -6, 0)
-    row.text:SetJustifyH("LEFT")
-    row.text:SetWordWrap(false)
+    row:SetSize(ROW, MORE_H)
+    Highlight(row)
+    row.text = Text(row, LINE_FONT, GOLD)
+    row.text:SetPoint("LEFT", 42, 0)
+    row.text:SetPoint("RIGHT")
     row:SetScript("OnClick", function(self)
         if expanded == self.npc then expanded = nil else expanded = self.npc end
         scroll = 0
@@ -661,16 +688,27 @@ local function MoreRow(i)
     return row
 end
 
--- "Tailoring 260  ·  limited": what the recipe is for, and anything that stands in the way
-local function SubText(e)
+-- "Tailoring 260  limited": what the recipe is for, and anything that stands in the way. Short: only the number.
+local function SubText(e, short)
     local parts = {}
-    local skill = skillNames[e.r[SKILL]] or ""
-    if e.r[REQ] > 0 then skill = skill .. " " .. e.r[REQ] end
-    parts[1] = e.low and ("|cffff5050" .. skill .. "|r") or skill
-    if e.locked then parts[#parts + 1] = "|cffff5050locked|r" end
+    local skill = short and "" or skillNames[e.r[SKILL]] or ""
+    if e.r[REQ] > 0 then skill = skill .. (skill == "" and "" or " ") .. e.r[REQ] end
+    if skill ~= "" then parts[1] = e.low and ("|cffff2020" .. skill .. "|r") or skill end
+    if e.locked then parts[#parts + 1] = "|cffff2020locked|r" end
     local stock = StockText(e):match("^(.-)%s*$")
     if stock ~= "" then parts[#parts + 1] = stock end
-    return table.concat(parts, "  |cff606060-|r  ")
+    return table.concat(parts, "  ")
+end
+
+-- Name, skill and price share one line. When they don't fit, the skill loses its name first, then the recipe's
+-- name is cut off (the tooltip has it all).
+local function FitRecipe(r, e)
+    local room = ROW - 42 - 6 - 8 - r.price:GetStringWidth()
+    r.name:SetWidth(0) -- its natural width
+    local width = r.name:GetStringWidth()
+    r.sub:SetText(SubText(e))
+    if width + r.sub:GetStringWidth() > room then r.sub:SetText(SubText(e, true)) end
+    r.name:SetWidth(math.max(1, math.min(math.ceil(width) + 1, room - r.sub:GetStringWidth())))
 end
 
 -- Recipes listed before "+x more". A single extra one is simply shown: the line would need almost as much room.
@@ -678,18 +716,18 @@ local function Closed(n) return n <= MAX_RECIPES + 1 and n or MAX_RECIPES end
 
 -- How many recipes of the open list fit on the screen
 local function OpenRoom(vendors)
-    local used = 40 + (#shown > vendors and MORE_H or 0)
+    local used = HEADER_H + 10 + (#shown > vendors and MORE_H or 0)
     for n = 1, vendors do
         local npc = shown[n].npc
         local total = #Wanted(npc)
-        used = used + VENDOR_H + 8 + (Closed(total) < total and MORE_H or 0)
+        used = used + VENDOR_H + 6 + (Closed(total) < total and MORE_H or 0)
         if npc ~= expanded then used = used + Closed(total) * RECIPE_H end
     end
     return math.max(MAX_RECIPES, math.floor(((UIParent:GetHeight() or 768) * 0.9 - used) / RECIPE_H))
 end
 
 function Render()
-    local y, vi, ri, mi = -30, 0, 0, 0
+    local y, vi, ri, mi = -HEADER_H - 2, 0, 0, 0
     local vendors = math.min(#shown, MAX_VENDORS)
     local canScroll = false
     local function More(text, npc)
@@ -714,7 +752,7 @@ function Render()
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", PAD, y)
         row:Show()
-        y = y - VENDOR_H - 3
+        y = y - VENDOR_H
         local list = Wanted(near.npc)
         local count, first = Closed(#list), 0
         local long = count < #list
@@ -734,12 +772,11 @@ function Render()
             local name, cr, cg, cb = ItemName(e)
             r.icon:SetTexture(C_Item.GetItemIconByID(e.item))
             r.icon:SetDesaturated(off)
-            r.border:SetVertexColor(cr, cg, cb, off and 0.4 or 0.9)
-            -- the line below names the profession, so "Pattern: " only takes up room (the tooltip has it all)
+            -- the skill beside it names the profession, so "Pattern: " only takes up room (the tooltip has it all)
             r.name:SetText(name:match("^[^:]+: (.+)$") or name)
             r.name:SetTextColor(cr, cg, cb, off and 0.6 or 1)
-            r.sub:SetText(SubText(e))
             r.price:SetText(PriceText(e.r))
+            FitRecipe(r, e)
             r:ClearAllPoints()
             r:SetPoint("TOPLEFT", PAD, y)
             r:Show()
@@ -751,7 +788,7 @@ function Render()
         elseif long then
             More("+" .. (#list - count) .. " more", near.npc)
         end
-        y = y - 5
+        y = y - 6
     end
     if #shown > vendors then
         local names = {}
@@ -761,7 +798,7 @@ function Render()
     for i = vi + 1, #vendorRows do vendorRows[i]:Hide() end
     for i = ri + 1, #recipeRows do recipeRows[i]:Hide() end
     for i = mi + 1, #moreRows do moreRows[i]:Hide() end
-    win:SetHeight(-y + 6)
+    win:SetHeight(-y + 2)
     win:EnableMouseWheel(canScroll) -- otherwise the wheel keeps zooming the camera
     UpdateMarkButton()
 end

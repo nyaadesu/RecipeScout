@@ -68,3 +68,8 @@ Set the version in `RecipeScout.toc`, commit, then push a tag with that version 
   0.8.1 had the wrong Faire event IDs (374, 375 are Classic's); its dates covered for it.
 - 2026-12-28 v0.8.3: new logo, the radar as a block print (user's pick; the owl drafts were turned down). `assets/icon.html` draws both sizes: `assets/icon.png`
   (512px) and a simpler cut for small sizes, `Icon.tga` (64x64, uncompressed, 32-bit), used in the in-game addon list. Not yet confirmed in game.
+- 2026-12-28 v0.9.0: window restyled after the game's quest tracker (user: addons should look blizzlike; picked the frameless mockup). No
+  frame: tracker header art, tracker fonts (12 and 14, fixed: they don't follow the tracker's text size setting), its gold for vendors and its
+  soft dark background (`common-opacity-background`, 60%). Art names and colours come from Blizzard_ObjectiveTracker in the Forever client files.
+  One line per recipe: icon, name, profession and skill, price. When that doesn't fit, only the skill number stays, then the
+  name is cut off. Offline tests only: the look is not yet confirmed in game.

@@ -6,10 +6,10 @@ local function frame() local o={shown=true,scripts={}}
    IsShown=function(s) return s.shown end,SetShown=function(s,v) s.shown=v end,SetText=function(s,t) s.text=t end,GetText=function(s) return s.text end,
    GetScript=function(s,k) return s.scripts[k] end,EnableMouseWheel=function(s,v) s.wheel=v end,IsVisible=function(s) return s.shown end,IsMouseMotionFocus=function(s) return s.focus or false end,IsMouseOver=function(s) return s.focus or false end,
    GetRect=function() return 10,10,300,28 end,GetEffectiveScale=function() return 1 end,GetFrameLevel=function() return 1 end,SetAttribute=function(s,k,v) assert(not combat,"protected in combat") rawset(s,"attr",rawget(s,"attr") or {}) s.attr[k]=v end,
-   RegisterEvent=function() end,SetNormalAtlas=function(s,a) s.atlas=a end,GetHighlightTexture=frame,SetHeight=function(s,h) s.h=h end,SetRotation=function(s,r) s.rot=r end,
+   RegisterEvent=function() end,SetNormalAtlas=function(s,a) s.atlas=a end,GetHighlightTexture=frame,SetHeight=function(s,h) s.h=h end,SetWidth=function(s,w) s.w=w end,GetStringWidth=function(s) return 6*#(s.text or ""):gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r","") end,SetRotation=function(s,r) s.rot=r end,
    CreateFontString=frame,CreateTexture=frame,CreateAnimationGroup=frame,CreateAnimation=frame,SetupMenu=function(s,fn) fn(s,{CreateRadio=function(_,t,sel,set,v) sel(v) radios=radios or {} radios[t]={sel=sel,set=set,v=v} end}) end,StartMoving=function() end}
   frames[#frames+1]=setmetatable(o,{__index=function(_,k) return m[k] or (k:match("^%u") and function() end or nil) end}) return o end
-CreateFrame=function(_,_,_,tpl) local f=frame() if tpl=="BasicFrameTemplateWithInset" then rawset(f,"TitleText",frame()) rawset(f,"CloseButton",frame()) end return f end CreateColor=function(...) return {...} end
+CreateFrame=function() return frame() end C_Texture={GetAtlasInfo=function() return {width=300,height=40} end} CreateColor=function(...) return {...} end
 UIParent=frame() GameTooltip=frame() GameTooltip_Hide=function() end SlashCmdList={} ITEM_QUALITY_COLORS={[1]={hex="|cffffffff"}}
 wipe=function(t) for k in pairs(t) do t[k]=nil end return t end
 local log={} local rp=print print=function(...) log[#log+1]=table.concat({...}," ") end
@@ -130,8 +130,14 @@ do local pool={} for i,r in pairs(ns.recipes) do if r[2]==197 and r[3]<=300 and 
   window(1,1,1,1,1) ok(#rows()==3 and #lines("and 2 more vendors: Vendor4, Vendor5")==1,"vendors past the third are named")
   window(10,5) local m=lines("^%+7 more")[1] m.scripts.OnClick(m) ok(#rows()==13 and #lines("^show less$")==1,"+7 more opens the whole list")
   scan() ok(#rows()==13,"and it stays open") m=lines("^show less")[1] m.scripts.OnClick(m) ok(#rows()==6,"show less closes it")
-  window(40,1) m=lines("^%+37 more")[1] m.scripts.OnClick(m) local r=rows() ok(#r<25 and win.h<=768*.95 and win.wheel,"a very long list stays on the screen ("..#r.." rows, "..win.h.." px)")
+  window(40,1) m=lines("^%+37 more")[1] m.scripts.OnClick(m) local r=rows() ok(#r<40 and win.h<=768*.95 and win.wheel,"a very long list stays on the screen ("..#r.." rows, "..win.h.." px)")
   win.scripts.OnMouseWheel(win,-1) ok(rows()[1]==r[2],"and scrolls") for i=1,99 do win.scripts.OnMouseWheel(win,-1) end ok(#rows()==#r and #lines("of 40")==1,"to the end")
+  do local info=C_Item.GetItemInfo C_Item.GetItemInfo=function(i) return "Pattern: "..("x"):rep(i%3==0 and 60 or i%3==1 and 25 or 8),nil,1 end scan()
+    local over,named,short,cut=0,0,0,0 for _,f in ipairs(frames) do if f.shown and f.price and f.entry then local w=f.name.w+f.sub:GetStringWidth()+f.price:GetStringWidth()
+    if w>304-42-6-8 then over=over+1 end if f.sub.text:find("Tailoring") then named=named+1 else short=short+1 end
+      if f.name.w<f.name:GetStringWidth() then cut=cut+1 end end end
+    ok(over==0 and named>0 and short>cut and cut>0,"name, skill and price fit on one line ("..named.." in full, "..short.." with only the number, "..cut.." of them cut off)")
+    C_Item.GetItemInfo=info scan() end
   px=px+9000 scan() px=px-9000 scan() ok(#rows()==4 and not win.wheel,"walking away closes it")
   window(2,1) local r,v for _,f in ipairs(frames) do if f.shown and f.near and f.near.npc==880002 then if f.entry then r=f elseif f.dist then v=f end end end
   wp=nil r.scripts.OnClick(r) ok(wp and math.abs(wp.position:GetXY()-.52)<1e-9,"clicking a recipe sets its own vendor's waypoint")
