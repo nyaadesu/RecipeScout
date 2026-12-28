@@ -48,3 +48,9 @@ Set the version in `RecipeScout.toc`, commit, then push a tag with that version 
 - 2026-12-24 v0.5.2: default sound is Discovery (45142, user). A saved Epic loot (old default) is switched once (`discoveryDefault`).
 - 2026-12-24 v0.5.3: gear in the title bar opens the settings (user). In combat it only says why it can't. Not yet confirmed in game.
 - 2026-12-24 v0.6.0: renamed from Recipe Radar (name taken on CurseForge) to Recipe Scout: folder, `RecipeScoutDB`, `/rs`. Older entries here use the new names.
+- 2026-12-28 v0.7.0: 3 recipes per vendor, then a clickable "+x more" (user); one list open at a time, capped to the screen and scrolled with
+  the wheel; a 4th recipe is shown instead of "+1 more". Vendors past the third are named on a last line. Clicking a recipe sets the waypoint.
+  Clicking a vendor also targets and stars it (option `mark`, on): secure macro `/cleartarget`, `/targetexact`, `/tm` on `markBtn`, which is NOT a
+  child of or anchored to the window (that would protect the window in combat). Offline tests only: marking not yet confirmed in game.
+- 2026-12-28 v0.8.0: the same vendor click also pings it (user; option `ping`, on, separate from `mark`): `/ping [@target,exists] 5` in the macro.
+  5 = AlertNotThreat, from Blizzard's SlashCommandsOverrides.lua; with no target it sends nothing. Not yet confirmed in game, nor whether solo pings show.

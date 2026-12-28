@@ -4,6 +4,8 @@ local frames={}
 local function frame() local o={shown=true,scripts={}}
   local m={SetScript=function(s,k,fn) s.scripts[k]=fn end,Show=function(s) s.shown=true end,Hide=function(s) s.shown=false end,
    IsShown=function(s) return s.shown end,SetShown=function(s,v) s.shown=v end,SetText=function(s,t) s.text=t end,GetText=function(s) return s.text end,
+   GetScript=function(s,k) return s.scripts[k] end,EnableMouseWheel=function(s,v) s.wheel=v end,IsVisible=function(s) return s.shown end,IsMouseMotionFocus=function(s) return s.focus or false end,IsMouseOver=function(s) return s.focus or false end,
+   GetRect=function() return 10,10,300,28 end,GetEffectiveScale=function() return 1 end,GetFrameLevel=function() return 1 end,SetAttribute=function(s,k,v) assert(not combat,"protected in combat") rawset(s,"attr",rawget(s,"attr") or {}) s.attr[k]=v end,
    RegisterEvent=function() end,SetNormalAtlas=function(s,a) s.atlas=a end,GetHighlightTexture=frame,SetHeight=function(s,h) s.h=h end,SetRotation=function(s,r) s.rot=r end,
    CreateFontString=frame,CreateTexture=frame,CreateAnimationGroup=frame,CreateAnimation=frame,SetupMenu=function(s,fn) fn(s,{CreateRadio=function(_,t,sel,set,v) sel(v) radios=radios or {} radios[t]={sel=sel,set=set,v=v} end}) end,StartMoving=function() end}
   frames[#frames+1]=setmetatable(o,{__index=function(_,k) return m[k] or (k:match("^%u") and function() end or nil) end}) return o end
@@ -79,6 +81,34 @@ cont=0 zone="" skills[1]={"Tailoring",300,197} fire("SKILL_LINES_CHANGED")
 for _,l in ipairs{185,171,164,333,202,129,165,197,186,356} do skills[1]={"x",300,l} fire("SKILL_LINES_CHANGED") SlashCmdList.RECIPESCOUT("test") SlashCmdList.RECIPESCOUT("test") SlashCmdList.RECIPESCOUT("zone") end
 for _,c in ipairs{"","debug","toggle","toggle","huh"} do SlashCmdList.RECIPESCOUT(c) end ok(opened,"slash commands run")
 local bad=0 for n,v in pairs(ns.vendors) do for _,i in ipairs(v[6]) do if not ns.recipes[i] or #ns.recipes[i]~=12 then bad=bad+1 end end if #v[5]%3~=0 then bad=bad+1 end end ok(bad==0,"data is consistent")
+
+-- window limits: made-up vendors on an empty map, each with n recipes
+do local pool={} for i,r in pairs(ns.recipes) do if r[2]==197 and r[3]<=300 and r[5]==0 and r[7]=="" and r[8]==0 and r[9]==0 and r[10]=="" and r[12]=="" then pool[#pool+1]=i end end table.sort(pool)
+  RecipeScoutDB.locked=true skills[1]={"Tailoring",300,197} fire("SKILL_LINES_CHANGED") zone="" cont=0 pm=7777 px,py=7777*10000-500,-500
+  local function lines(p) local t={} for _,f in ipairs(frames) do if f.shown and f.text and type(f.text)=="table" and f.text.text and f.text.text:find(p) then t[#t+1]=f end end return t end
+  local function window(...) for i=1,9 do ns.vendors[880000+i]=nil end
+    for k,n in ipairs{...} do local l={} for i=1,n do l[i]=pool[i] end ns.vendors[880000+k]={"Vendor"..k,"",false,0,{7777,50+k,50},l} end
+    fire("BAG_UPDATE_DELAYED") scan() return #rows() end
+  local function check(want,more,...) local n=window(...) local m={} for _,f in ipairs(lines("^%+%d+ more")) do m[#m+1]=f.text.text end m=table.concat(m," ")
+    ok(n==want and m==more,table.concat({...},"+").." recipes: "..n.." shown "..m) end
+  check(3,"",3) check(4,"",4) check(3,"+2 more",5) check(6,"+7 more +2 more",10,5)
+  window(1,1,1,1,1) ok(#rows()==3 and #lines("and 2 more vendors: Vendor4, Vendor5")==1,"vendors past the third are named")
+  window(10,5) local m=lines("^%+7 more")[1] m.scripts.OnClick(m) ok(#rows()==13 and #lines("^show less$")==1,"+7 more opens the whole list")
+  scan() ok(#rows()==13,"and it stays open") m=lines("^show less")[1] m.scripts.OnClick(m) ok(#rows()==6,"show less closes it")
+  window(40,1) m=lines("^%+37 more")[1] m.scripts.OnClick(m) local r=rows() ok(#r<25 and win.h<=768*.95 and win.wheel,"a very long list stays on the screen ("..#r.." rows, "..win.h.." px)")
+  win.scripts.OnMouseWheel(win,-1) ok(rows()[1]==r[2],"and scrolls") for i=1,99 do win.scripts.OnMouseWheel(win,-1) end ok(#rows()==#r and #lines("of 40")==1,"to the end")
+  px=px+9000 scan() px=px-9000 scan() ok(#rows()==4 and not win.wheel,"walking away closes it")
+  window(2,1) local r,v for _,f in ipairs(frames) do if f.shown and f.near and f.near.npc==880002 then if f.entry then r=f elseif f.dist then v=f end end end
+  wp=nil r.scripts.OnClick(r) ok(wp and math.abs(wp.position:GetXY()-.52)<1e-9,"clicking a recipe sets its own vendor's waypoint")
+  local b for _,f in ipairs(frames) do if f.attr then b=f end end
+  ok(not b.shown,"mark button hidden until you point at a vendor") v.focus=true v.scripts.OnEnter(v)
+  ok(b.shown and b.attr.macrotext=="/cleartarget\n/targetexact Vendor2\n/tm [@target,exists] 1\n/ping [@target,exists] 5","pointing at a vendor readies its marker and ping")
+  wp=nil b.scripts.PostClick(b) ok(wp,"the same click sets the waypoint") fire("PLAYER_REGEN_DISABLED") ok(not b.shown,"mark button goes away in combat")
+  combat=true v.scripts.OnEnter(v) scan() ok(not b.shown,"and isn't touched during it") wp=nil v.scripts.OnClick(v) ok(wp,"waypoint still works in combat") combat=false
+  scan() ok(b.shown,"back after combat") RecipeScoutDB.mark=false scan() ok(b.shown and b.attr.macrotext:find("/ping") and not b.attr.macrotext:find("/tm"),"ping without the marker")
+  RecipeScoutDB.mark=true RecipeScoutDB.ping=false scan() ok(b.attr.macrotext:find("/tm") and not b.attr.macrotext:find("/ping"),"marker without the ping")
+  RecipeScoutDB.mark=false scan() ok(not b.shown,"off when both are unticked") RecipeScoutDB.mark=true RecipeScoutDB.ping=true v.focus=nil
+  window() end
 
 -- the reported case: Qia in Everlook. arg[1] = SavedVariables folder with the real What's It For? records (optional)
 do pm=1452 px,py=1452*10000-372,-612 cont=0 RecipeScoutDB.locked=false npcguid="Creature-0-1-2-3-11189-0000" shop={14526,14481} soldout={}

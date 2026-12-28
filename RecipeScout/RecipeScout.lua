@@ -5,7 +5,7 @@
 local ADDON, ns = ...
 local TITLE = "Recipe Scout"
 local defaults = {
-    enabled = true, sound = true, chat = true, aboveSkill = true, locked = false, range = 150, debug = false,
+    enabled = true, sound = true, chat = true, aboveSkill = true, locked = false, mark = true, ping = true, range = 150, debug = false,
     soundID = 45142, -- Discovery
 }
 local RANGES = { 50, 100, 150, 250, 400 }
@@ -32,7 +32,9 @@ local ALERT_COOLDOWN = 600      -- seconds before the same vendor alerts again
 local SOLD_OUT_TIME = 1800      -- limited stock: say "sold out" for this long after seeing it gone
 local NO_RECIPES_TIME = 86400   -- vendor listed none of its recipes: could be a filter, so ask again after a day
 local MAX_VENDORS = 3
-local MAX_RECIPES, MAX_RECIPES_SHARED = 8, 4   -- per vendor: alone in the window / next to other vendors
+local MAX_RECIPES = 3           -- per vendor, until you click "+x more"
+local MARKER = 1                -- raid marker for the vendor: star
+local PING = 5                  -- ping type for /ping: "not a threat" (the numbers work in every language)
 local WIDTH, PAD = 320, 9
 local VENDOR_H, RECIPE_H, MORE_H = 28, 32, 18
 
@@ -319,15 +321,20 @@ win:EnableMouse(true)
 win:RegisterForDrag("LeftButton")
 win:Hide()
 win:SetScript("OnDragStart", win.StartMoving)
+
+-- Keeps the top edge in place when the window grows or shrinks
+local function PinTop(self)
+    local left, top = self:GetLeft(), self:GetTop()
+    if not (left and top) then return end
+    self:ClearAllPoints()
+    self:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+    return left, top
+end
+
 win:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
-    -- keep the top edge in place when the window grows or shrinks
-    local left, top = self:GetLeft(), self:GetTop()
-    if left and top then
-        db().pos = { left, top }
-        self:ClearAllPoints()
-        self:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
-    end
+    local left, top = PinTop(self)
+    if left then db().pos = { left, top } end
 end)
 
 local head = win.TitleText or win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -377,6 +384,76 @@ local vendorRows, recipeRows = {}, {}
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 
+-- Marking or pinging an NPC only works from Blizzard's secure button, but such a button inside the window (or anchored to it)
+-- would keep the window from showing, hiding or resizing in combat. So one invisible button, placed by screen
+-- position, covers the vendor row you point at. It goes away in combat: a click then only sets the waypoint.
+local markBtn = CreateFrame("Button", "RecipeScoutMarkButton", UIParent, "SecureActionButtonTemplate")
+markBtn:SetFrameStrata("MEDIUM")
+markBtn:SetFrameLevel(win:GetFrameLevel() + 50)
+markBtn:RegisterForClicks("LeftButtonUp")
+markBtn:SetAttribute("useOnKeyDown", false)
+markBtn:SetAttribute("type", "macro")
+markBtn:Hide()
+
+local function HideMarkButton()
+    if markBtn.row then markBtn.row:UnlockHighlight() end
+    markBtn.row = nil
+    markBtn:Hide()
+end
+
+local function UpdateMarkButton()
+    if InCombatLockdown() then return end
+    local over
+    if (db().mark or db().ping) and win:IsVisible() then
+        for _, row in ipairs(vendorRows) do
+            if row:IsShown() and (row:IsMouseMotionFocus() or markBtn:IsShown() and row:IsMouseOver()) then over = row end
+        end
+    end
+    local left, bottom, width, height
+    if over then left, bottom, width, height = over:GetRect() end
+    if not left then
+        if markBtn:IsShown() then HideMarkButton() end
+        return
+    end
+    if markBtn.row and markBtn.row ~= over then markBtn.row:UnlockHighlight() end
+    markBtn.row = over
+    over:LockHighlight()
+    local scale = over:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    markBtn:ClearAllPoints()
+    markBtn:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left * scale, bottom * scale)
+    markBtn:SetSize(width * scale, height * scale)
+    -- /cleartarget first: when the vendor isn't around, nothing else may get the marker or ping
+    markBtn:SetAttribute("macrotext", "/cleartarget\n/targetexact " .. ns.vendors[over.near.npc][V_NAME]
+        .. (db().mark and "\n/tm [@target,exists] " .. MARKER or "")
+        .. (db().ping and "\n/ping [@target,exists] " .. PING or ""))
+    markBtn:Show()
+end
+
+local function ClickVendor(row) SetWaypoint(row.near.spot, ns.vendors[row.near.npc][V_NAME]) end
+
+local function VendorTip(row)
+    local v = ns.vendors[row.near.npc]
+    GameTooltip:SetOwner(row, "ANCHOR_LEFT")
+    GameTooltip:SetText(v[V_NAME], 1, 0.82, 0)
+    if v[V_SEASONAL] then GameTooltip:AddLine("Only here during a holiday event.", 1, 0.5, 0.25) end
+    if row.near.spot then GameTooltip:AddLine("Click: set a map waypoint", 0.4, 0.8, 1) end
+    local mark, ping = db().mark, db().ping
+    if mark or ping then
+        local what = mark and ping and "mark and ping" or mark and "mark" or "ping"
+        GameTooltip:AddLine(InCombatLockdown() and "Can't " .. what .. " it during combat."
+            or "Click: " .. what .. " it, when close enough", 0.4, 0.8, 1)
+    end
+    GameTooltip:Show()
+end
+
+markBtn:SetScript("PostClick", function(self) if self.row then ClickVendor(self.row) end end)
+markBtn:SetScript("OnEnter", function(self) if self.row then VendorTip(self.row) end end)
+markBtn:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+    if not InCombatLockdown() then HideMarkButton() end
+end)
+win:SetScript("OnHide", function() if not InCombatLockdown() then HideMarkButton() end end)
+
 -- A soft band of colour fading out to the right
 local function Band(row, layer, cr, cg, cb, a)
     local t = row:CreateTexture(nil, layer)
@@ -407,14 +484,10 @@ local function VendorRow(i)
     row.name:SetPoint("RIGHT", row.dist, "LEFT", -6, 0)
     row.name:SetJustifyH("LEFT")
     row.name:SetWordWrap(false)
-    row:SetScript("OnClick", function(self) SetWaypoint(self.near.spot, ns.vendors[self.near.npc][V_NAME]) end)
+    row:SetScript("OnClick", ClickVendor)
     row:SetScript("OnEnter", function(self)
-        local v = ns.vendors[self.near.npc]
-        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:SetText(v[V_NAME], 1, 0.82, 0)
-        if v[V_SEASONAL] then GameTooltip:AddLine("Only here during a holiday event.", 1, 0.5, 0.25) end
-        if self.near.spot then GameTooltip:AddLine("Click: set a map waypoint", 0.4, 0.8, 1) end
-        GameTooltip:Show()
+        VendorTip(self)
+        UpdateMarkButton()
     end)
     row:SetScript("OnLeave", GameTooltip_Hide)
     vendorRows[i] = row
@@ -447,6 +520,7 @@ local function RecipeRow(i)
     row.sub:SetPoint("RIGHT", row.price, "LEFT", -6, 0)
     row.sub:SetJustifyH("LEFT")
     row.sub:SetWordWrap(false)
+    row:SetScript("OnClick", ClickVendor)
     row:SetScript("OnEnter", function(self)
         local e = self.entry
         if not e then return end
@@ -462,6 +536,7 @@ local function RecipeRow(i)
         end
         if e.low then GameTooltip:AddLine("Your skill is too low for now: needs " .. e.r[REQ] .. ".", 1, 0.3, 0.3) end
         if e.locked then GameTooltip:AddLine("Can't use yet: " .. e.locked .. ".", 1, 0.3, 0.3, true) end
+        if self.near.spot then GameTooltip:AddLine("Click: set a map waypoint", 0.4, 0.8, 1) end
         GameTooltip:Show()
     end)
     row:SetScript("OnLeave", GameTooltip_Hide)
@@ -469,13 +544,29 @@ local function RecipeRow(i)
     return row
 end
 
+local Render
+local expanded, scroll = nil, 0  -- npc whose whole list is open, and how many of its recipes are scrolled past
+
+-- The line under a list: "+5 more" / "show less" (row.npc), or plain text
 local moreRows = {}
 local function MoreRow(i)
     local row = moreRows[i]
-    if not row then
-        row = win:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-        moreRows[i] = row
-    end
+    if row then return row end
+    row = CreateFrame("Button", nil, win)
+    row:SetSize(WIDTH - 2 * PAD - 2, MORE_H)
+    Band(row, "HIGHLIGHT", 1, 1, 1, 0.12):SetAllPoints()
+    row.text = row:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    row.text:SetPoint("LEFT", 35, 0)
+    row.text:SetPoint("RIGHT", -6, 0)
+    row.text:SetJustifyH("LEFT")
+    row.text:SetWordWrap(false)
+    row:SetScript("OnClick", function(self)
+        if expanded == self.npc then expanded = nil else expanded = self.npc end
+        scroll = 0
+        PinTop(win) -- so the list opens downwards
+        Render()
+    end)
+    moreRows[i] = row
     return row
 end
 
@@ -491,10 +582,36 @@ local function SubText(e)
     return table.concat(parts, "  |cff606060-|r  ")
 end
 
-local function Render()
+-- Recipes listed before "+x more". A single extra one is simply shown: the line would need almost as much room.
+local function Closed(n) return n <= MAX_RECIPES + 1 and n or MAX_RECIPES end
+
+-- How many recipes of the open list fit on the screen
+local function OpenRoom(vendors)
+    local used = 40 + (#shown > vendors and MORE_H or 0)
+    for n = 1, vendors do
+        local npc = shown[n].npc
+        local total = #Wanted(npc)
+        used = used + VENDOR_H + 8 + (Closed(total) < total and MORE_H or 0)
+        if npc ~= expanded then used = used + Closed(total) * RECIPE_H end
+    end
+    return math.max(MAX_RECIPES, math.floor(((UIParent:GetHeight() or 768) * 0.9 - used) / RECIPE_H))
+end
+
+function Render()
     local y, vi, ri, mi = -30, 0, 0, 0
     local vendors = math.min(#shown, MAX_VENDORS)
-    local max = vendors > 1 and MAX_RECIPES_SHARED or MAX_RECIPES
+    local canScroll = false
+    local function More(text, npc)
+        mi = mi + 1
+        local m = MoreRow(mi)
+        m.npc = npc
+        m.text:SetText(text)
+        m:EnableMouse(npc ~= nil)
+        m:ClearAllPoints()
+        m:SetPoint("TOPLEFT", PAD, y)
+        m:Show()
+        y = y - MORE_H
+    end
     for n = 1, vendors do
         local near = shown[n]
         vi = vi + 1
@@ -508,12 +625,20 @@ local function Render()
         row:Show()
         y = y - VENDOR_H - 3
         local list = Wanted(near.npc)
-        local count = math.min(#list, max)
-        for i = 1, count do
+        local count, first = Closed(#list), 0
+        local long = count < #list
+        local open = long and expanded == near.npc
+        if open then
+            count = math.min(#list, OpenRoom(vendors))
+            scroll = math.max(0, math.min(scroll, #list - count))
+            first = scroll
+            canScroll = count < #list
+        end
+        for i = first + 1, first + count do
             local e = list[i]
             ri = ri + 1
             local r = RecipeRow(ri)
-            r.entry = e
+            r.entry, r.near = e, near
             local off = (e.low or e.locked) and true or false
             local name, cr, cg, cb = ItemName(e)
             r.icon:SetTexture(C_Item.GetItemIconByID(e.item))
@@ -529,22 +654,35 @@ local function Render()
             r:Show()
             y = y - RECIPE_H
         end
-        if #list > count then
-            mi = mi + 1
-            local m = MoreRow(mi)
-            m:SetText("and " .. (#list - count) .. " more")
-            m:ClearAllPoints()
-            m:SetPoint("TOPLEFT", PAD + 35, y - 2)
-            m:Show()
-            y = y - MORE_H
+        if open then
+            More(canScroll and ("show less  |cff808080(%d-%d of %d, scroll for the rest)|r"):format(first + 1, first + count, #list)
+                or "show less", near.npc)
+        elseif long then
+            More("+" .. (#list - count) .. " more", near.npc)
         end
         y = y - 5
+    end
+    if #shown > vendors then
+        local names = {}
+        for n = vendors + 1, #shown do names[#names + 1] = ns.vendors[shown[n].npc][V_NAME] end
+        More(("|cff808080and %d more vendor%s: %s|r"):format(#names, #names == 1 and "" or "s", table.concat(names, ", ")))
     end
     for i = vi + 1, #vendorRows do vendorRows[i]:Hide() end
     for i = ri + 1, #recipeRows do recipeRows[i]:Hide() end
     for i = mi + 1, #moreRows do moreRows[i]:Hide() end
     win:SetHeight(-y + 6)
+    win:EnableMouseWheel(canScroll) -- otherwise the wheel keeps zooming the camera
+    UpdateMarkButton()
 end
+
+win:SetScript("OnMouseWheel", function(_, delta)
+    scroll = scroll - delta
+    Render()
+    -- another recipe is under the mouse now: refresh its tooltip
+    for _, row in ipairs(recipeRows) do
+        if row:IsShown() and row:IsMouseMotionFocus() then row:GetScript("OnEnter")(row) end
+    end
+end)
 
 -- Arrows and distances follow you smoothly between scans
 local elapsed = 0
@@ -612,6 +750,7 @@ local function Scan()
                 if not dismissed[npc] then shown[#shown + 1] = entry end
             elseif not near then
                 inRange[npc], dismissed[npc] = nil, nil
+                if expanded == npc then expanded = nil end
             end
         end
         if ding and db().sound then PlaySound(db().soundID, "Master") end
@@ -762,6 +901,10 @@ local function BuildPanel()
     AddCheck("enabled", "Enable Recipe Scout", "Watch for recipe vendors while you travel.")
     AddCheck("sound", "Play a sound", "When a new vendor comes into range.")
     AddCheck("chat", "Print a chat line", "When a new vendor comes into range.")
+    AddCheck("mark", "Target and mark the vendor I click",
+        "Clicking a vendor's name also targets it and puts a star over it, if it is close enough. In a group the others see the star too. Not during combat.")
+    AddCheck("ping", "Ping the vendor I click",
+        "Clicking a vendor's name also targets it and pings it, if it is close enough. In a group the others see and hear the ping too. Not during combat.")
     AddCheck("aboveSkill", "Include recipes above my skill",
         "Recipes for your professions that you can't learn yet. They are listed last, with the skill they need in red.")
     AddCheck("locked", "Include locked recipes",
@@ -862,6 +1005,7 @@ function handlers.PLAYER_LOGIN()
     C_Timer.NewTicker(1, Scan)
 end
 
+handlers.PLAYER_REGEN_DISABLED = HideMarkButton -- the last moment it may still be hidden
 handlers.PLAYER_ENTERING_WORLD = ReadSkills
 handlers.SKILL_LINES_CHANGED = ReadSkills
 handlers.SPELLS_CHANGED = Changed
