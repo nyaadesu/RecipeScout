@@ -12,13 +12,14 @@ Small window that appears when a vendor selling recipes for the character's prof
 - Same vendor alerts at most every 10 min. Closing the window dismisses those vendors until you leave range.
 - Limited-stock recipes always stay listed, marked "limited", or "sold out" for 30 min after a visit without them (user's wish).
   Limited comes only from real Forever shops: own visits (`numAvailable >= 0`) and What's It For?'s saved `WhatsItForVendors.Forever`.
-- Holiday vendors only count while their event is on (user): calendar event IDs, or known dates (`FAIRE_DATES` ends June 2027).
+- Holiday vendors only count while their event is on (user): calendar event IDs, or known dates (`FAIRE_DATES` ends February 2028).
 - Opening a vendor hides unlimited recipes it does not list for a week (`absent`) and learns vendors the data lacks.
 - Merchant's Favor (currency 3402) standing is guessed from price, as What's It For? does: 60+ Friendly, 90+ Honored.
 
 ## Data
 `Data.lua` is generated: `lua5.1 tools/build.lua <AddOns folder> Data.lua` (run in this folder; needs WhatsItFor_Data_Forever and
 WhatsTraining_RecipeSources installed). Rerun after those addons update. No runtime dependency on them.
+`Extra.lua` is kept by hand and loads after it: vendors, recipes and corrections the sources lack, `raisesCap` (skill books), `classOnly`.
 Contains GPL-3.0 / CC BY 4.0 data (credits in its header): keep the credits and GPL-3.0 if ever published.
 Dungeon vendors have no position: shown when the zone name matches. 2 vendors have no usable location.
 `tools/test.lua` = offline test with a mocked client (run from the parent folder of RecipeScout: `lua5.1 RecipeScout/tools/test.lua`).
@@ -55,8 +56,13 @@ Set the version in `RecipeScout.toc`, commit, then push a tag with that version 
   child of or anchored to the window (that would protect the window in combat). Offline tests only: marking not yet confirmed in game.
 - 2026-12-28 v0.8.0: the same vendor click also pings it (user; option `ping`, on, separate from `mark`): `/ping [@target,exists] 5` in the macro.
   5 = AlertNotThreat, from Blizzard's SlashCommandsOverrides.lua; with no target it sends nothing. Not yet confirmed in game, nor whether solo pings show.
-- 2026-12-28 v0.8.1: holiday vendors hidden outside their event (user). Winter Veil and the Faire are found by calendar event ID (141; 374 Elwynn,
-  375 Mulgore) or by known dates; the Faire vendor only counts where the Faire is. The event IDs are not yet confirmed in game.
+- 2026-12-28 v0.8.1: holiday vendors hidden outside their event (user). Winter Veil and the Faire are found by calendar event ID (141; 263 Elwynn,
+  264 Mulgore since 0.8.2, from the client's Holiday table) or by known dates; the Faire vendor only counts where the Faire is. The event IDs are not yet confirmed in game.
   A recipe missing from an opened shop is hidden for a week, not for good (user): it may have been sold out. Old saved entries and shops
   known from What's It For? wear off the same way. Downside: wrong entries in the baked data come back after a week, until the shop is opened again.
   A vendor the data lacks is saved with its own faction (`UnitFactionGroup("npc")`, nil = sells to both), not the finder's; revisiting fixes old ones.
+- 2026-12-28 v0.8.2: `Extra.lua` (user): Expert books for Cooking, Fishing and First Aid (hidden once the skill cap is 225), Craig Nollward's sagefish
+  recipes, Thistle Tea for rogues only. Thistle Tea and Warbear Harness were already in the data under another item ID
+  (7678, 15742) than the vendor sells (18160, 20253, which needs Timbermaw Friendly). Left out: Invoker's Cord and Mantle
+  at Borya and Elynna (only AllTheThings says so, as in Season of Discovery; other Forever sources call them drops).
+  0.8.1 had the wrong Faire event IDs (374, 375 are Classic's); its dates covered for it.

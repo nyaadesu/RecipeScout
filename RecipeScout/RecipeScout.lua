@@ -52,8 +52,10 @@ local function secret(v) return issecretvalue and issecretvalue(v) end
 -- What this character can use
 ---------------------------------------------------------------------------
 local skills = {}        -- skillLine -> rank
+local skillCaps = {}     -- skillLine -> highest rank you can reach without more training
 local skillNames = {}    -- skillLine -> name in the game's language
 local side               -- "A" / "H"
+local class              -- "ROGUE", ...
 local known = {}         -- spell -> true (only "yes" is remembered)
 local wanted = {}        -- npc -> list, emptied whenever something changes
 
@@ -61,13 +63,15 @@ local function Changed() wipe(wanted) end
 
 local function ReadSkills()
     wipe(skills)
+    wipe(skillCaps)
     -- GetProfessions has nil holes, so no ipairs
     local t = { GetProfessions() }
     for i = 1, select("#", GetProfessions()) do
         if t[i] then
-            local name, _, rank, _, _, _, line = GetProfessionInfo(t[i])
+            local name, _, rank, cap, _, _, line = GetProfessionInfo(t[i])
             if line then
                 skills[line] = rank or 0
+                skillCaps[line] = cap or 0
                 skillNames[line] = name
             end
         end
@@ -84,6 +88,12 @@ local function Knows(spell)
     end
     if yes then known[spell] = true end
     return yes and true or false
+end
+
+-- A skill book is done with once the cap is raised, whichever way that happened
+local function CapRaised(item, line)
+    local cap = ns.raisesCap[item]
+    return cap and (skillCaps[line] or 0) >= cap or false
 end
 
 -- bags + bank + account bank
@@ -126,7 +136,7 @@ end
 local ELWYNN, MULGORE = 1429, 1412
 -- [calendar event ID] = map the event is on, or true
 local WINTER_VEIL = { [141] = true }
-local FAIRE = { [374] = ELWYNN, [375] = MULGORE, [479] = true }
+local FAIRE = { [263] = ELWYNN, [264] = MULGORE }
 local HOLIDAY_OF = {     -- seasonal vendor -> its event
     [13420] = WINTER_VEIL, [13429] = WINTER_VEIL, [13432] = WINTER_VEIL, [13433] = WINTER_VEIL, [13435] = WINTER_VEIL,
     [14828] = FAIRE,
@@ -134,7 +144,9 @@ local HOLIDAY_OF = {     -- seasonal vendor -> its event
 -- The Faire's opening Mondays in the client data, as yyyymmdd. It lasts a week, from 4:00 to 4:00.
 local FAIRE_DATES = {
     [20261207] = MULGORE, [20270104] = ELWYNN, [20270208] = MULGORE, [20270308] = ELWYNN,
-    [20270405] = MULGORE, [20270503] = ELWYNN, [20270607] = MULGORE,
+    [20270405] = MULGORE, [20270503] = ELWYNN, [20270607] = MULGORE, [20270705] = ELWYNN,
+    [20270809] = MULGORE, [20270906] = ELWYNN, [20271004] = MULGORE, [20271108] = ELWYNN,
+    [20271206] = MULGORE, [20280207] = MULGORE,
 }
 local holidays = {}      -- event -> where it is on now (map or true), nil when it's off
 
@@ -251,7 +263,8 @@ local function Wanted(npc)
             -- a limited recipe may just be sold out, so it always stays on the list
             local hidden = not limited and NotSoldHere(npc, item)
             if rank and (r[SIDE] == "" or r[SIDE] == side) and not hidden
-                and not Knows(r[SPELL]) and not Owns(item) then
+                and (not ns.classOnly[item] or ns.classOnly[item] == class)
+                and not CapRaised(item, r[SKILL]) and not Knows(r[SPELL]) and not Owns(item) then
                 local low = rank < r[REQ]
                 local locked = LockedBy(r)
                 if (db().aboveSkill or not low) and (db().locked or not locked) then
@@ -610,6 +623,8 @@ local function RecipeRow(i)
                     or min < 120 and min .. " min ago" or math.floor(min / 60) .. " hours ago") .. ".", 1, 0.63, 0.25)
             end
         end
+        local cap = ns.raisesCap[e.item]
+        if cap then GameTooltip:AddLine("Lets you raise this skill to " .. cap .. ".", 0.4, 1, 0.4) end
         if e.low then GameTooltip:AddLine("Your skill is too low for now: needs " .. e.r[REQ] .. ".", 1, 0.3, 0.3) end
         if e.locked then GameTooltip:AddLine("Can't use yet: " .. e.locked .. ".", 1, 0.3, 0.3, true) end
         if self.near.spot then GameTooltip:AddLine("Click: set a map waypoint", 0.4, 0.8, 1) end
@@ -1080,6 +1095,7 @@ end
 
 function handlers.PLAYER_LOGIN()
     side = UnitFactionGroup("player") == "Horde" and "H" or "A"
+    class = select(2, UnitClass("player"))
     if db().pos then
         win:ClearAllPoints()
         win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", db().pos[1], db().pos[2])

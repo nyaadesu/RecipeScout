@@ -15,7 +15,7 @@ wipe=function(t) for k in pairs(t) do t[k]=nil end return t end
 local log={} local rp=print print=function(...) log[#log+1]=table.concat({...}," ") end
 now=1000 GetTime=function() return now end time=function() return now end
 skills={{"Cooking",60,185}} GetProfessions=function() return nil,nil,nil,nil,1 end
-GetProfessionInfo=function(i) return skills[i][1],nil,skills[i][2],nil,nil,nil,skills[i][3] end
+GetProfessionInfo=function(i) return skills[i][1],nil,skills[i][2],skills[i][4],nil,nil,skills[i][3] end class="MAGE" UnitClass=function() return "x",class end
 learned,bags,rep,npcguid,shop={}, {}, {}, nil, {}
 C_SpellBook={IsSpellKnown=function(s) return learned[s] or false end}
 C_TradeSkillUI={GetRecipeInfo=function() end}
@@ -37,7 +37,7 @@ Settings={RegisterCanvasLayoutCategory=function() return {GetID=function() retur
 today={year=2026,month=11,monthDay=20,hour=12} events={} C_DateAndTime={GetCurrentCalendarTime=function() return today end}
 C_Calendar={OpenCalendar=function() end,GetMonthInfo=function() return {year=2026,month=10} end,GetNumDayEvents=function(o) return o==calOffset and #events or 0 end,GetDayEvent=function(_,_,i) return events[i] end}
 C_Timer={NewTicker=function(s,fn) if s==1 then scan=fn end end,After=function(_,fn) later=fn end}
-local ns={} for _,n in ipairs{"Data","RecipeScout"} do assert(loadfile("RecipeScout/"..n..".lua"))("RecipeScout",ns) end
+local ns={} for _,n in ipairs{"Data","Extra","RecipeScout"} do assert(loadfile("RecipeScout/"..n..".lua"))("RecipeScout",ns) end
 local ev for _,f in ipairs(frames) do if f.scripts.OnEvent then ev=f.scripts.OnEvent end end
 local win for _,f in ipairs(frames) do if f.scripts.OnUpdate then win=f end end
 local function fire(e,...) ev(nil,e,...) end
@@ -89,10 +89,22 @@ do local function at(y,m,d,h) today={year=y,month=m,monthDay=d,hour=h or 12} fir
   skills[1]={"Leatherworking",300,ns.recipes[22729][2]} fire("SKILL_LINES_CHANGED") RecipeScoutDB.locked=true
   px,py=1429*10000-690,-414 at(2026,12,8) ok(not near(14828),"Faire in Mulgore: nothing in Elwynn") at(2027,1,5) ok(near(14828),"Faire in Elwynn: shown there")
   at(2027,1,11,4) ok(not near(14828),"hidden when it closes")
-  local function time(m,d) return {year=2027,month=m,monthDay=d,hour=4} end
-  calOffset=11 events={{eventID=375,calendarType="HOLIDAY",startTime=time(9,6),endTime=time(9,13)}} at(2027,9,7) ok(not near(14828),"calendar: Mulgore, so not in Elwynn")
-  events[1].eventID=374 at(2027,9,7) ok(near(14828),"calendar: Elwynn, past the known dates") at(2027,9,13,4) ok(not near(14828),"calendar: over")
+  local function time(m,d) return {year=2028,month=m,monthDay=d,hour=4} end
+  calOffset=23 events={{eventID=264,calendarType="HOLIDAY",startTime=time(9,6),endTime=time(9,13)}} at(2028,9,7) ok(not near(14828),"calendar: Mulgore, so not in Elwynn")
+  events[1].eventID=263 at(2028,9,7) ok(near(14828),"calendar: Elwynn, past the known dates") at(2028,9,13,4) ok(not near(14828),"calendar: over")
   events={} RecipeScoutDB.locked=false at(2026,11,20) px,py=x,y skills[1]={"Cooking",60,185} fire("SKILL_LINES_CHANGED") scan() end
+-- hand-kept additions (Extra.lua)
+do local x,y,p=px,py,pm local function at(map,mx,my) pm=map px,py=map*10000-my*10,-mx*10 end
+  local function skill(n,rank,line,cap) skills[1]={n,rank,line,cap} fire("SKILL_LINES_CHANGED") scan() end
+  at(1434,27.4,77.1) skill("Fishing",130,356,150) ok(has(16083),"fishing book listed at the old cap") skill("Fishing",130,356,225) ok(not has(16083),"gone once the cap is raised")
+  at(1440,49.6,67.1) skill("Cooking",130,185,150) ok(has(16072),"cookbook listed") at(1417,27,58.8) skill("First Aid",130,129,150) ok(has(16084),"first aid book listed")
+  at(1416,86,79.4) skill("Cooking",130,185,150) ok(not has(18160) and not has(7678),"Thistle Tea hidden from a mage")
+  class="ROGUE" fire("PLAYER_LOGIN") scan() ok(has(18160) and not has(7678),"shown once to a rogue") class="MAGE" fire("PLAYER_LOGIN")
+  at(1445,66.9,45.2) skill("Cooking",200,185,225) ok(has(21099) and has(21219),"Craig Nollward sells sagefish recipes")
+  local function listed(i) for _,f in ipairs(frames) do if f.shown and f.text and type(f.text)=="table" and (f.text.text or ""):find("^%+%d+ more") then f.scripts.OnClick(f) break end end return has(i) end
+  learned[10660]=true rep[576]={reaction=4,name="Timbermaw"} at(1448,65.69,2.81) skill("Leatherworking",300,165,300) ok(not listed(20253) and not has(15742),"Warbear Harness needs Friendly")
+  rep[576].reaction=5 fire("UPDATE_FACTION") scan() ok(listed(20253) and not has(15742),"and shows once Friendly") learned[10660]=nil rep[576]=nil
+  px,py,pm=x,y,p skill("Cooking",60,185) end
 -- unknown vendor learned
 npcguid="Creature-0-1-2-3-999999-0000" shop={2698} fire("MERCHANT_SHOW") ok(RecipeScoutDB.learned[999999]~=nil,"unknown vendor learned")
 ok(RecipeScoutDB.learned[999999][2]=="","neutral vendor learned for both sides")
