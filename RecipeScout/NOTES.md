@@ -73,3 +73,5 @@ Set the version in `RecipeScout.toc`, commit, then push a tag with that version 
   soft dark background (`common-opacity-background`, 60%). Art names and colours come from Blizzard_ObjectiveTracker in the Forever client files.
   One line per recipe: icon, name, profession and skill, price. When that doesn't fit, only the skill number stays, then the
   name is cut off. Offline tests only: the look is not yet confirmed in game.
+- 2026-12-28 v0.9.1: 0.9.0 seen in game (screenshot): art, fonts and layout load right. Text was hard to read over bright sand, so the background
+  went from 60% to 85%, recipes you can't use yet are less faded and the red is lighter. This change is not yet confirmed in game.

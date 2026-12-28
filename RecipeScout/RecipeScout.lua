@@ -407,7 +407,7 @@ local LINE_FONT = ObjectiveTrackerFont12 and "ObjectiveTrackerFont12" or "GameFo
 local HEADER_FONT = ObjectiveTrackerFont14 and "ObjectiveTrackerFont14" or "GameFontNormal"
 local GOLD = OBJECTIVE_TRACKER_BLOCK_HEADER_COLOR or { r = 0.75, g = 0.61, b = 0 }
 local BRIGHT_GOLD = NORMAL_FONT_COLOR or { r = 1, g = 0.82, b = 0 }
-local BACKGROUND_ALPHA = 0.6
+local BACKGROUND_ALPHA = 0.85 -- 0.6 was hard to read over bright sand
 
 local function Text(parent, font, color)
     local fs = parent:CreateFontString(nil, "ARTWORK", font)
@@ -693,8 +693,8 @@ local function SubText(e, short)
     local parts = {}
     local skill = short and "" or skillNames[e.r[SKILL]] or ""
     if e.r[REQ] > 0 then skill = skill .. (skill == "" and "" or " ") .. e.r[REQ] end
-    if skill ~= "" then parts[1] = e.low and ("|cffff2020" .. skill .. "|r") or skill end
-    if e.locked then parts[#parts + 1] = "|cffff2020locked|r" end
+    if skill ~= "" then parts[1] = e.low and ("|cffff5050" .. skill .. "|r") or skill end
+    if e.locked then parts[#parts + 1] = "|cffff5050locked|r" end
     local stock = StockText(e):match("^(.-)%s*$")
     if stock ~= "" then parts[#parts + 1] = stock end
     return table.concat(parts, "  ")
@@ -774,7 +774,7 @@ function Render()
             r.icon:SetDesaturated(off)
             -- the skill beside it names the profession, so "Pattern: " only takes up room (the tooltip has it all)
             r.name:SetText(name:match("^[^:]+: (.+)$") or name)
-            r.name:SetTextColor(cr, cg, cb, off and 0.6 or 1)
+            r.name:SetTextColor(cr, cg, cb, off and 0.75 or 1)
             r.price:SetText(PriceText(e.r))
             FitRecipe(r, e)
             r:ClearAllPoints()
