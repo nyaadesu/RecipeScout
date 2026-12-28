@@ -5,7 +5,7 @@
 local ADDON, ns = ...
 local TITLE = "Recipe Scout"
 local defaults = {
-    enabled = true, sound = true, chat = true, aboveSkill = true, locked = false, range = 150, debug = false,
+    enabled = true, sound = true, chat = true, aboveSkill = true, locked = false, mark = true, ping = true, range = 150, debug = false,
     soundID = 45142, -- Discovery
 }
 local RANGES = { 50, 100, 150, 250, 400 }
@@ -30,9 +30,12 @@ local SOUNDS = {
 }
 local ALERT_COOLDOWN = 600      -- seconds before the same vendor alerts again
 local SOLD_OUT_TIME = 1800      -- limited stock: say "sold out" for this long after seeing it gone
+local NOT_SOLD_TIME = 7 * 86400 -- recipe missing from a shop you opened: hide it this long, then list it again
 local NO_RECIPES_TIME = 86400   -- vendor listed none of its recipes: could be a filter, so ask again after a day
 local MAX_VENDORS = 3
-local MAX_RECIPES, MAX_RECIPES_SHARED = 8, 4   -- per vendor: alone in the window / next to other vendors
+local MAX_RECIPES = 3           -- per vendor, until you click "+x more"
+local MARKER = 1                -- raid marker for the vendor: star
+local PING = 5                  -- ping type for /ping: "not a threat" (the numbers work in every language)
 local WIDTH, PAD = 320, 9
 local VENDOR_H, RECIPE_H, MORE_H = 28, 32, 18
 
@@ -49,8 +52,10 @@ local function secret(v) return issecretvalue and issecretvalue(v) end
 -- What this character can use
 ---------------------------------------------------------------------------
 local skills = {}        -- skillLine -> rank
+local skillCaps = {}     -- skillLine -> highest rank you can reach without more training
 local skillNames = {}    -- skillLine -> name in the game's language
 local side               -- "A" / "H"
+local class              -- "ROGUE", ...
 local known = {}         -- spell -> true (only "yes" is remembered)
 local wanted = {}        -- npc -> list, emptied whenever something changes
 
@@ -58,13 +63,15 @@ local function Changed() wipe(wanted) end
 
 local function ReadSkills()
     wipe(skills)
+    wipe(skillCaps)
     -- GetProfessions has nil holes, so no ipairs
     local t = { GetProfessions() }
     for i = 1, select("#", GetProfessions()) do
         if t[i] then
-            local name, _, rank, _, _, _, line = GetProfessionInfo(t[i])
+            local name, _, rank, cap, _, _, line = GetProfessionInfo(t[i])
             if line then
                 skills[line] = rank or 0
+                skillCaps[line] = cap or 0
                 skillNames[line] = name
             end
         end
@@ -81,6 +88,12 @@ local function Knows(spell)
     end
     if yes then known[spell] = true end
     return yes and true or false
+end
+
+-- A skill book is done with once the cap is raised, whichever way that happened
+local function CapRaised(item, line)
+    local cap = ns.raisesCap[item]
+    return cap and (skillCaps[line] or 0) >= cap or false
 end
 
 -- bags + bank + account bank
@@ -117,6 +130,79 @@ local function LockedBy(r)
     end
 end
 
+---------------------------------------------------------------------------
+-- Holidays: seasonal vendors only count while their event is on
+---------------------------------------------------------------------------
+local ELWYNN, MULGORE = 1429, 1412
+-- [calendar event ID] = map the event is on, or true
+local WINTER_VEIL = { [141] = true }
+local FAIRE = { [263] = ELWYNN, [264] = MULGORE }
+local HOLIDAY_OF = {     -- seasonal vendor -> its event
+    [13420] = WINTER_VEIL, [13429] = WINTER_VEIL, [13432] = WINTER_VEIL, [13433] = WINTER_VEIL, [13435] = WINTER_VEIL,
+    [14828] = FAIRE,
+}
+-- The Faire's opening Mondays in the client data, as yyyymmdd. It lasts a week, from 4:00 to 4:00.
+local FAIRE_DATES = {
+    [20261207] = MULGORE, [20270104] = ELWYNN, [20270208] = MULGORE, [20270308] = ELWYNN,
+    [20270405] = MULGORE, [20270503] = ELWYNN, [20270607] = MULGORE, [20270705] = ELWYNN,
+    [20270809] = MULGORE, [20270906] = ELWYNN, [20271004] = MULGORE, [20271108] = ELWYNN,
+    [20271206] = MULGORE, [20280207] = MULGORE,
+}
+local holidays = {}      -- event -> where it is on now (map or true), nil when it's off
+
+-- Calendar time as one number that sorts: yyyymmddhh
+local function Stamp(t) return ((t.year * 100 + t.month) * 100 + t.monthDay) * 100 + (t.hour or 0) end
+
+-- Known dates, for when the calendar isn't loaded yet or its holidays are filtered out
+local function OnByDate(event, now)
+    if event == WINTER_VEIL then -- 15 December to 2 January, 6:00
+        local day = now % 1000000
+        return day >= 121506 or day < 10206
+    end
+    for start, map in pairs(FAIRE_DATES) do
+        if now >= start * 100 + 4 and now < (start + 7) * 100 + 4 then return map end
+    end
+end
+
+local function OnByCalendar(event, today, now)
+    local month = C_Calendar.GetMonthInfo(0) -- the month the calendar window shows, not always this one
+    if not month then return end
+    local offset = (today.year - month.year) * 12 + today.month - month.month
+    for i = 1, C_Calendar.GetNumDayEvents(offset, today.monthDay) or 0 do
+        local e = C_Calendar.GetDayEvent(offset, today.monthDay, i)
+        if e and not secret(e.eventID) and e.calendarType == "HOLIDAY" and event[e.eventID]
+            and now >= Stamp(e.startTime) and now < Stamp(e.endTime) then
+            return event[e.eventID]
+        end
+    end
+end
+
+local function ReadHolidays()
+    local today = C_DateAndTime.GetCurrentCalendarTime()
+    if not today then return end
+    local now = Stamp(today)
+    for _, event in ipairs({ WINTER_VEIL, FAIRE }) do
+        local ok, on = pcall(OnByCalendar, event, today, now)
+        on = ok and on or OnByDate(event, now) or nil
+        if holidays[event] ~= on then
+            holidays[event] = on
+            Changed()
+        end
+    end
+end
+
+-- Is this vendor around today?
+local function InSeason(npc)
+    local event = HOLIDAY_OF[npc]
+    return not event or holidays[event] ~= nil
+end
+
+-- The Faire moves between Elwynn and Mulgore: is it at this spot now?
+local function SpotInSeason(npc, map)
+    local where = HOLIDAY_OF[npc] and holidays[HOLIDAY_OF[npc]]
+    return type(where) ~= "number" or where == map
+end
+
 -- What's It For? (optional) saves every shop you open on Forever: [item][npc] = {limited, ...}
 local wifShops = {}      -- npc -> true: a shop it has seen
 
@@ -135,7 +221,10 @@ local function ReadWifShops()
     for _, offers in pairs(WifData() or {}) do
         if type(offers) == "table" then
             for npc, offer in pairs(offers) do
-                if type(offer) == "table" then wifShops[npc] = true end
+                if type(offer) == "table" then
+                    wifShops[npc] = true
+                    db().wifSeen[npc] = db().wifSeen[npc] or time()
+                end
             end
         end
     end
@@ -148,14 +237,15 @@ local function IsLimited(npc, item)
     return offer and offer.limited and true or false
 end
 
--- Did a visit show that this vendor doesn't sell the recipe? Our own last visit counts first.
+-- Did a visit show that this vendor doesn't sell the recipe? Our own last visit counts first. This wears off:
+-- the recipe may only have been sold out.
 local function NotSoldHere(npc, item)
     if db().visited[npc] then
         local absent = db().absent[npc]
         local untilTime = absent and absent[item]
-        return untilTime and (untilTime == 0 or untilTime > time()) or false
+        return untilTime and untilTime > time() or false
     end
-    return wifShops[npc] and not WifSaw(npc, item) or false
+    return wifShops[npc] and time() < db().wifSeen[npc] + NOT_SOLD_TIME and not WifSaw(npc, item) or false
 end
 
 -- Recipes worth buying from this vendor:
@@ -165,7 +255,7 @@ local function Wanted(npc)
     if list then return list end
     list = {}
     local v = ns.vendors[npc]
-    if v[V_SIDE] == "" or v[V_SIDE] == side then
+    if (v[V_SIDE] == "" or v[V_SIDE] == side) and InSeason(npc) then
         for _, item in ipairs(v[V_ITEMS]) do
             local r = ns.recipes[item]
             local rank = r and skills[r[SKILL]]
@@ -173,7 +263,8 @@ local function Wanted(npc)
             -- a limited recipe may just be sold out, so it always stays on the list
             local hidden = not limited and NotSoldHere(npc, item)
             if rank and (r[SIDE] == "" or r[SIDE] == side) and not hidden
-                and not Knows(r[SPELL]) and not Owns(item) then
+                and (not ns.classOnly[item] or ns.classOnly[item] == class)
+                and not CapRaised(item, r[SKILL]) and not Knows(r[SPELL]) and not Owns(item) then
                 local low = rank < r[REQ]
                 local locked = LockedBy(r)
                 if (db().aboveSkill or not low) and (db().locked or not locked) then
@@ -222,7 +313,7 @@ end
 local function Nearest(npc, continent, x, y)
     local best, spot
     for _, s in ipairs(spots[npc] or BuildSpots(npc)) do
-        if s[1] == continent then
+        if s[1] == continent and SpotInSeason(npc, s[4]) then
             local d = (s[2] - x) ^ 2 + (s[3] - y) ^ 2
             if not best or d < best then best, spot = d, s end
         end
@@ -319,15 +410,20 @@ win:EnableMouse(true)
 win:RegisterForDrag("LeftButton")
 win:Hide()
 win:SetScript("OnDragStart", win.StartMoving)
+
+-- Keeps the top edge in place when the window grows or shrinks
+local function PinTop(self)
+    local left, top = self:GetLeft(), self:GetTop()
+    if not (left and top) then return end
+    self:ClearAllPoints()
+    self:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+    return left, top
+end
+
 win:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
-    -- keep the top edge in place when the window grows or shrinks
-    local left, top = self:GetLeft(), self:GetTop()
-    if left and top then
-        db().pos = { left, top }
-        self:ClearAllPoints()
-        self:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
-    end
+    local left, top = PinTop(self)
+    if left then db().pos = { left, top } end
 end)
 
 local head = win.TitleText or win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -377,6 +473,76 @@ local vendorRows, recipeRows = {}, {}
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 
+-- Marking or pinging an NPC only works from Blizzard's secure button, but such a button inside the window (or anchored to it)
+-- would keep the window from showing, hiding or resizing in combat. So one invisible button, placed by screen
+-- position, covers the vendor row you point at. It goes away in combat: a click then only sets the waypoint.
+local markBtn = CreateFrame("Button", "RecipeScoutMarkButton", UIParent, "SecureActionButtonTemplate")
+markBtn:SetFrameStrata("MEDIUM")
+markBtn:SetFrameLevel(win:GetFrameLevel() + 50)
+markBtn:RegisterForClicks("LeftButtonUp")
+markBtn:SetAttribute("useOnKeyDown", false)
+markBtn:SetAttribute("type", "macro")
+markBtn:Hide()
+
+local function HideMarkButton()
+    if markBtn.row then markBtn.row:UnlockHighlight() end
+    markBtn.row = nil
+    markBtn:Hide()
+end
+
+local function UpdateMarkButton()
+    if InCombatLockdown() then return end
+    local over
+    if (db().mark or db().ping) and win:IsVisible() then
+        for _, row in ipairs(vendorRows) do
+            if row:IsShown() and (row:IsMouseMotionFocus() or markBtn:IsShown() and row:IsMouseOver()) then over = row end
+        end
+    end
+    local left, bottom, width, height
+    if over then left, bottom, width, height = over:GetRect() end
+    if not left then
+        if markBtn:IsShown() then HideMarkButton() end
+        return
+    end
+    if markBtn.row and markBtn.row ~= over then markBtn.row:UnlockHighlight() end
+    markBtn.row = over
+    over:LockHighlight()
+    local scale = over:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    markBtn:ClearAllPoints()
+    markBtn:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left * scale, bottom * scale)
+    markBtn:SetSize(width * scale, height * scale)
+    -- /cleartarget first: when the vendor isn't around, nothing else may get the marker or ping
+    markBtn:SetAttribute("macrotext", "/cleartarget\n/targetexact " .. ns.vendors[over.near.npc][V_NAME]
+        .. (db().mark and "\n/tm [@target,exists] " .. MARKER or "")
+        .. (db().ping and "\n/ping [@target,exists] " .. PING or ""))
+    markBtn:Show()
+end
+
+local function ClickVendor(row) SetWaypoint(row.near.spot, ns.vendors[row.near.npc][V_NAME]) end
+
+local function VendorTip(row)
+    local v = ns.vendors[row.near.npc]
+    GameTooltip:SetOwner(row, "ANCHOR_LEFT")
+    GameTooltip:SetText(v[V_NAME], 1, 0.82, 0)
+    if v[V_SEASONAL] then GameTooltip:AddLine("Only here during a holiday event.", 1, 0.5, 0.25) end
+    if row.near.spot then GameTooltip:AddLine("Click: set a map waypoint", 0.4, 0.8, 1) end
+    local mark, ping = db().mark, db().ping
+    if mark or ping then
+        local what = mark and ping and "mark and ping" or mark and "mark" or "ping"
+        GameTooltip:AddLine(InCombatLockdown() and "Can't " .. what .. " it during combat."
+            or "Click: " .. what .. " it, when close enough", 0.4, 0.8, 1)
+    end
+    GameTooltip:Show()
+end
+
+markBtn:SetScript("PostClick", function(self) if self.row then ClickVendor(self.row) end end)
+markBtn:SetScript("OnEnter", function(self) if self.row then VendorTip(self.row) end end)
+markBtn:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+    if not InCombatLockdown() then HideMarkButton() end
+end)
+win:SetScript("OnHide", function() if not InCombatLockdown() then HideMarkButton() end end)
+
 -- A soft band of colour fading out to the right
 local function Band(row, layer, cr, cg, cb, a)
     local t = row:CreateTexture(nil, layer)
@@ -407,14 +573,10 @@ local function VendorRow(i)
     row.name:SetPoint("RIGHT", row.dist, "LEFT", -6, 0)
     row.name:SetJustifyH("LEFT")
     row.name:SetWordWrap(false)
-    row:SetScript("OnClick", function(self) SetWaypoint(self.near.spot, ns.vendors[self.near.npc][V_NAME]) end)
+    row:SetScript("OnClick", ClickVendor)
     row:SetScript("OnEnter", function(self)
-        local v = ns.vendors[self.near.npc]
-        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:SetText(v[V_NAME], 1, 0.82, 0)
-        if v[V_SEASONAL] then GameTooltip:AddLine("Only here during a holiday event.", 1, 0.5, 0.25) end
-        if self.near.spot then GameTooltip:AddLine("Click: set a map waypoint", 0.4, 0.8, 1) end
-        GameTooltip:Show()
+        VendorTip(self)
+        UpdateMarkButton()
     end)
     row:SetScript("OnLeave", GameTooltip_Hide)
     vendorRows[i] = row
@@ -447,6 +609,7 @@ local function RecipeRow(i)
     row.sub:SetPoint("RIGHT", row.price, "LEFT", -6, 0)
     row.sub:SetJustifyH("LEFT")
     row.sub:SetWordWrap(false)
+    row:SetScript("OnClick", ClickVendor)
     row:SetScript("OnEnter", function(self)
         local e = self.entry
         if not e then return end
@@ -460,8 +623,11 @@ local function RecipeRow(i)
                     or min < 120 and min .. " min ago" or math.floor(min / 60) .. " hours ago") .. ".", 1, 0.63, 0.25)
             end
         end
+        local cap = ns.raisesCap[e.item]
+        if cap then GameTooltip:AddLine("Lets you raise this skill to " .. cap .. ".", 0.4, 1, 0.4) end
         if e.low then GameTooltip:AddLine("Your skill is too low for now: needs " .. e.r[REQ] .. ".", 1, 0.3, 0.3) end
         if e.locked then GameTooltip:AddLine("Can't use yet: " .. e.locked .. ".", 1, 0.3, 0.3, true) end
+        if self.near.spot then GameTooltip:AddLine("Click: set a map waypoint", 0.4, 0.8, 1) end
         GameTooltip:Show()
     end)
     row:SetScript("OnLeave", GameTooltip_Hide)
@@ -469,13 +635,29 @@ local function RecipeRow(i)
     return row
 end
 
+local Render
+local expanded, scroll = nil, 0  -- npc whose whole list is open, and how many of its recipes are scrolled past
+
+-- The line under a list: "+5 more" / "show less" (row.npc), or plain text
 local moreRows = {}
 local function MoreRow(i)
     local row = moreRows[i]
-    if not row then
-        row = win:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-        moreRows[i] = row
-    end
+    if row then return row end
+    row = CreateFrame("Button", nil, win)
+    row:SetSize(WIDTH - 2 * PAD - 2, MORE_H)
+    Band(row, "HIGHLIGHT", 1, 1, 1, 0.12):SetAllPoints()
+    row.text = row:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    row.text:SetPoint("LEFT", 35, 0)
+    row.text:SetPoint("RIGHT", -6, 0)
+    row.text:SetJustifyH("LEFT")
+    row.text:SetWordWrap(false)
+    row:SetScript("OnClick", function(self)
+        if expanded == self.npc then expanded = nil else expanded = self.npc end
+        scroll = 0
+        PinTop(win) -- so the list opens downwards
+        Render()
+    end)
+    moreRows[i] = row
     return row
 end
 
@@ -491,10 +673,36 @@ local function SubText(e)
     return table.concat(parts, "  |cff606060-|r  ")
 end
 
-local function Render()
+-- Recipes listed before "+x more". A single extra one is simply shown: the line would need almost as much room.
+local function Closed(n) return n <= MAX_RECIPES + 1 and n or MAX_RECIPES end
+
+-- How many recipes of the open list fit on the screen
+local function OpenRoom(vendors)
+    local used = 40 + (#shown > vendors and MORE_H or 0)
+    for n = 1, vendors do
+        local npc = shown[n].npc
+        local total = #Wanted(npc)
+        used = used + VENDOR_H + 8 + (Closed(total) < total and MORE_H or 0)
+        if npc ~= expanded then used = used + Closed(total) * RECIPE_H end
+    end
+    return math.max(MAX_RECIPES, math.floor(((UIParent:GetHeight() or 768) * 0.9 - used) / RECIPE_H))
+end
+
+function Render()
     local y, vi, ri, mi = -30, 0, 0, 0
     local vendors = math.min(#shown, MAX_VENDORS)
-    local max = vendors > 1 and MAX_RECIPES_SHARED or MAX_RECIPES
+    local canScroll = false
+    local function More(text, npc)
+        mi = mi + 1
+        local m = MoreRow(mi)
+        m.npc = npc
+        m.text:SetText(text)
+        m:EnableMouse(npc ~= nil)
+        m:ClearAllPoints()
+        m:SetPoint("TOPLEFT", PAD, y)
+        m:Show()
+        y = y - MORE_H
+    end
     for n = 1, vendors do
         local near = shown[n]
         vi = vi + 1
@@ -508,12 +716,20 @@ local function Render()
         row:Show()
         y = y - VENDOR_H - 3
         local list = Wanted(near.npc)
-        local count = math.min(#list, max)
-        for i = 1, count do
+        local count, first = Closed(#list), 0
+        local long = count < #list
+        local open = long and expanded == near.npc
+        if open then
+            count = math.min(#list, OpenRoom(vendors))
+            scroll = math.max(0, math.min(scroll, #list - count))
+            first = scroll
+            canScroll = count < #list
+        end
+        for i = first + 1, first + count do
             local e = list[i]
             ri = ri + 1
             local r = RecipeRow(ri)
-            r.entry = e
+            r.entry, r.near = e, near
             local off = (e.low or e.locked) and true or false
             local name, cr, cg, cb = ItemName(e)
             r.icon:SetTexture(C_Item.GetItemIconByID(e.item))
@@ -529,22 +745,35 @@ local function Render()
             r:Show()
             y = y - RECIPE_H
         end
-        if #list > count then
-            mi = mi + 1
-            local m = MoreRow(mi)
-            m:SetText("and " .. (#list - count) .. " more")
-            m:ClearAllPoints()
-            m:SetPoint("TOPLEFT", PAD + 35, y - 2)
-            m:Show()
-            y = y - MORE_H
+        if open then
+            More(canScroll and ("show less  |cff808080(%d-%d of %d, scroll for the rest)|r"):format(first + 1, first + count, #list)
+                or "show less", near.npc)
+        elseif long then
+            More("+" .. (#list - count) .. " more", near.npc)
         end
         y = y - 5
+    end
+    if #shown > vendors then
+        local names = {}
+        for n = vendors + 1, #shown do names[#names + 1] = ns.vendors[shown[n].npc][V_NAME] end
+        More(("|cff808080and %d more vendor%s: %s|r"):format(#names, #names == 1 and "" or "s", table.concat(names, ", ")))
     end
     for i = vi + 1, #vendorRows do vendorRows[i]:Hide() end
     for i = ri + 1, #recipeRows do recipeRows[i]:Hide() end
     for i = mi + 1, #moreRows do moreRows[i]:Hide() end
     win:SetHeight(-y + 6)
+    win:EnableMouseWheel(canScroll) -- otherwise the wheel keeps zooming the camera
+    UpdateMarkButton()
 end
+
+win:SetScript("OnMouseWheel", function(_, delta)
+    scroll = scroll - delta
+    Render()
+    -- another recipe is under the mouse now: refresh its tooltip
+    for _, row in ipairs(recipeRows) do
+        if row:IsShown() and row:IsMouseMotionFocus() then row:GetScript("OnEnter")(row) end
+    end
+end)
 
 -- Arrows and distances follow you smoothly between scans
 local elapsed = 0
@@ -612,6 +841,7 @@ local function Scan()
                 if not dismissed[npc] then shown[#shown + 1] = entry end
             elseif not near then
                 inRange[npc], dismissed[npc] = nil, nil
+                if expanded == npc then expanded = nil end
             end
         end
         if ding and db().sound then PlaySound(db().soundID, "Master") end
@@ -659,6 +889,10 @@ local function ReadMerchant(tries)
         return
     end
     local v = ns.vendors[npc]
+    -- A vendor we learned: whose side is it on? (Up to 0.8.0 it was saved for the finder's own side only.)
+    local faction = UnitFactionGroup("npc")
+    local vendorSide = faction == "Alliance" and "A" or faction == "Horde" and "H" or "" -- "" = sells to both
+    if v and db().learned[npc] == v and not secret(faction) then v[V_SIDE] = vendorSide end
     -- A vendor (or a recipe on one) the data doesn't have: remember it
     if next(sold) then
         local learned = db().learned[npc]
@@ -672,7 +906,7 @@ local function ReadMerchant(tries)
                     local name = UnitName("npc")
                     if not p or not name or secret(name) then break end
                     local mx, my = p:GetXY()
-                    v = { name, side, false, 0, { map, mx * 100, my * 100 }, {} }
+                    v = { name, vendorSide, false, 0, { map, mx * 100, my * 100 }, {} }
                     ns.vendors[npc] = v
                     learned = v
                     db().learned[npc] = v
@@ -686,7 +920,7 @@ local function ReadMerchant(tries)
         end
     end
     -- Limited recipes not in the shop are sold out: they stay on the list, marked. Any other recipe that isn't
-    -- in the shop is not sold here, whatever the data says. Each visit starts over.
+    -- in the shop is hidden for a week, whatever the data says. Each visit starts over.
     if v and not loading then
         local absent, gone = {}, {}
         for _, item in ipairs(v[V_ITEMS]) do
@@ -694,7 +928,7 @@ local function ReadMerchant(tries)
                 if IsLimited(npc, item) then
                     gone[item] = time()
                 else
-                    absent[item] = next(sold) and 0 or time() + NO_RECIPES_TIME
+                    absent[item] = time() + (next(sold) and NOT_SOLD_TIME or NO_RECIPES_TIME)
                 end
             end
         end
@@ -762,6 +996,10 @@ local function BuildPanel()
     AddCheck("enabled", "Enable Recipe Scout", "Watch for recipe vendors while you travel.")
     AddCheck("sound", "Play a sound", "When a new vendor comes into range.")
     AddCheck("chat", "Print a chat line", "When a new vendor comes into range.")
+    AddCheck("mark", "Target and mark the vendor I click",
+        "Clicking a vendor's name also targets it and puts a star over it, if it is close enough. In a group the others see the star too. Not during combat.")
+    AddCheck("ping", "Ping the vendor I click",
+        "Clicking a vendor's name also targets it and pings it, if it is close enough. In a group the others see and hear the ping too. Not during combat.")
     AddCheck("aboveSkill", "Include recipes above my skill",
         "Recipes for your professions that you can't learn yet. They are listed last, with the skill they need in red.")
     AddCheck("locked", "Include locked recipes",
@@ -833,7 +1071,14 @@ function handlers.ADDON_LOADED(name)
     RecipeScoutDB.gone = RecipeScoutDB.gone or {}
     RecipeScoutDB.limited = RecipeScoutDB.limited or {}
     RecipeScoutDB.visited = RecipeScoutDB.visited or {}
+    RecipeScoutDB.wifSeen = RecipeScoutDB.wifSeen or {}
     RecipeScoutDB.stock = nil -- v0.1
+    -- Up to 0.8.0 a missing recipe was hidden for good, saved as 0
+    for npc, items in pairs(RecipeScoutDB.absent) do
+        for item, untilTime in pairs(items) do
+            if untilTime == 0 then items[item] = (RecipeScoutDB.visited[npc] or time()) + NOT_SOLD_TIME end
+        end
+    end
     for npc, l in pairs(RecipeScoutDB.learned) do
         local v = ns.vendors[npc]
         if not v then
@@ -850,6 +1095,7 @@ end
 
 function handlers.PLAYER_LOGIN()
     side = UnitFactionGroup("player") == "Horde" and "H" or "A"
+    class = select(2, UnitClass("player"))
     if db().pos then
         win:ClearAllPoints()
         win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", db().pos[1], db().pos[2])
@@ -859,10 +1105,15 @@ function handlers.PLAYER_LOGIN()
     BuildPanel()
     ReadWifShops()
     ReadSkills()
+    pcall(C_Calendar.OpenCalendar) -- asks the server for the calendar; the window stays closed
+    ReadHolidays()
+    C_Timer.NewTicker(60, ReadHolidays)
     C_Timer.NewTicker(1, Scan)
 end
 
+handlers.PLAYER_REGEN_DISABLED = HideMarkButton -- the last moment it may still be hidden
 handlers.PLAYER_ENTERING_WORLD = ReadSkills
+handlers.CALENDAR_UPDATE_EVENT_LIST = ReadHolidays
 handlers.SKILL_LINES_CHANGED = ReadSkills
 handlers.SPELLS_CHANGED = Changed
 handlers.NEW_RECIPE_LEARNED = function(spell) known[spell] = true Changed() end
